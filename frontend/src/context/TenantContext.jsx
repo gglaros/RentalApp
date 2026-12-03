@@ -1,58 +1,36 @@
-import { createContext, useState, useCallback, useContext, use } from "react";
-import axios from "axios";
+import { createContext, useCallback, useMemo } from "react";
+import { tenantAppsApi } from "../api/applications";
+import { notifyError, notifySuccess } from "../utils/notify";
 
 const TenantContext = createContext();
 
 function TenantProvider({ children }) {
-console.log("good morning tenantcontext");
-  const [message, setMessage] = useState("");
+  const makeApp = useCallback(async (propertyId) => {
+    try {
+      await tenantAppsApi.apply(propertyId);
+      notifySuccess("Application sent to the owner.");
+      return true;
+    } catch (error) {
+      notifyError(error, "Failed to send application.");
+      return false;
+    }
+  }, []);
 
-    const makeApp = useCallback(async (prop_id,token) => {
-        try {
-          const response = await axios.post(
-            `http://127.0.0.1:5000/api/v1/tenants/create/app/prop/${prop_id}`,
-            {}, 
-            {
-              headers: {
-                Authorization: `Bearer ${token}`,
-                "Content-Type": "application/json",
-              },
-            }
-          );
-          if (response.status == 201) {
-         
-          }
-        } catch (error) {
-          console.log(error.response.data)
-          setMessage("You already made an application for this property.");
-          console.error(error)
-        }
-        setTimeout(() => setMessage(""), 4000);
-      }, []);
+  const cancelApp = useCallback(async (appId) => {
+    try {
+      await tenantAppsApi.cancel(appId);
+      notifySuccess("Application cancelled.");
+      return true;
+    } catch (error) {
+      notifyError(error, "Failed to cancel application.");
+      return false;
+    }
+  }, []);
 
+  const valueToShare = useMemo(() => ({ makeApp, cancelApp }), [makeApp, cancelApp]);
 
-
-
-
-
-
-
-
-
-const valueToShare = {
-    makeApp,
-    message
-
-};
-
-
-
-  return (
-    <TenantContext.Provider value={valueToShare}>
-      {children}
-    </TenantContext.Provider>
-  );
-
+  return <TenantContext.Provider value={valueToShare}>{children}</TenantContext.Provider>;
 }
+
 export { TenantProvider };
 export default TenantContext;

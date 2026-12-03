@@ -1,95 +1,64 @@
-# app/api/errors.py
+import logging
+
 from flask import jsonify
 from marshmallow import ValidationError
 from sqlalchemy.exc import IntegrityError
-from app.common.exceptions import NotFoundError, BadRequestError, ConflictError,UnauthorizedError
-from werkzeug.exceptions import BadRequest,NotFound,MethodNotAllowed
-from werkzeug.exceptions import HTTPException
-import os
+from werkzeug.exceptions import HTTPException, RequestEntityTooLarge
+
+from app.common.exceptions import (
+    BadRequestError,
+    ConflictError,
+    ForbiddenError,
+    NotFoundError,
+    UnauthorizedError,
+)
+from app.common.integrity import translate_integrity_error
+
+logger = logging.getLogger(__name__)
+
+_DOMAIN_ERRORS = {
+    BadRequestError: 400,
+    UnauthorizedError: 401,
+    ForbiddenError: 403,
+    NotFoundError: 404,
+    ConflictError: 409,
+}
+
+_HTTP_MESSAGES = {
+    400: "Invalid request – check your parameters",
+    404: "Resource not found",
+    405: "Method not allowed for this endpoint",
+}
+
+
+def _error(message: str, status: int):
+    return jsonify({"error": message}), status
 
 
 def register_error_handlers(app):
+    for exc_class, status in _DOMAIN_ERRORS.items():
+        app.register_error_handler(exc_class, lambda e, s=status: _error(str(e), s))
+
     @app.errorhandler(ValidationError)
     def handle_validation(e):
         return jsonify({"errors": e.messages}), 400
-    
-
-    @app.errorhandler(UnauthorizedError)
-    def handle_unauthorized(e: UnauthorizedError):
-        return jsonify({"error": str(e)}), 401
-    
-    @app.errorhandler(MethodNotAllowed)
-    def handle_method_not_allowed(e):
-     return jsonify({"error": "Method not allowed for this endpoint"}), 405
-
-
-    @app.errorhandler(NotFoundError)
-    def handle_nf(e):
-        return jsonify({"error": str(e)}), 404
-    
-    
-    @app.errorhandler(NotFound)
-    def handle_flask_not_found(e):
-        return jsonify({"error": "Resource not found"}), 404
-
-    @app.errorhandler(BadRequest)
-    def handle_flask_bad_request(e):
-        return jsonify({"error": "Invalid request – check your parameters"}), 400
-    
-
-    @app.errorhandler(BadRequestError)
-    def handle_br(e):
-        return jsonify({"error": str(e)}), 400
-
-    @app.errorhandler(ConflictError)
-    def handle_conflict(e):
-        return jsonify({"error": str(e)}), 409
 
     @app.errorhandler(IntegrityError)
     def handle_integrity(e):
-        app.logger.debug(f"IntegrityError: {repr(e)}")
-        domain_exc = translate_integrity_error(e)
+        logger.debug("IntegrityError: %r", e)
+        domain = translate_integrity_error(e)
+        return _error(str(domain), _DOMAIN_ERRORS.get(type(domain), 409))
 
-        if isinstance(domain_exc, NotFoundError):
-            return jsonify({"error": str(domain_exc)}), 404
-        if isinstance(domain_exc, BadRequestError):
-            return jsonify({"error": str(domain_exc)}), 400
-        if isinstance(domain_exc, ConflictError):
-            return jsonify({"error": str(domain_exc)}), 409
+    @app.errorhandler(RequestEntityTooLarge)
+    def handle_too_large(e):
+        limit_mb = app.config["MAX_CONTENT_LENGTH"] // (1024 * 1024)
+        return _error(f"Upload too large (max {limit_mb}MB per request)", 413)
 
-        return jsonify({"error": "Integrity constraint violated"}), 409
+    @app.errorhandler(HTTPException)
+    def handle_http(e):
+        return _error(_HTTP_MESSAGES.get(e.code, e.description), e.code)
 
-
-def translate_integrity_error(err: IntegrityError) -> Exception:
-  
-    orig = getattr(err, "orig", None)
-    diag = getattr(orig, "diag", None)
-    constraint = getattr(diag, "constraint_name", None)
-    pgcode = getattr(orig, "pgcode", None)
-    msg = str(orig) if orig else str(err)
- 
-
-
-
-    # Email unique
-    if ("UNIQUE constraint failed: users.email" in msg) or \
-       ("Duplicate entry" in msg and ("for key 'users.email'" in msg or "for key 'uq_users_email'" in msg)):
-        return ConflictError("Email already in use re papara piasto sto service.")
-
-
-    # Foreign key
-    if "FOREIGN KEY constraint failed" in msg or "a foreign key constraint fails" in msg:
-        return NotFoundError("Related entity not found (foreign key violation).")
-    
-   
-    
-    # --- Fallbacks για SQLite ---
-    if "UNIQUE constraint failed: properties.address, properties.unit_number" in msg:
-     return ConflictError("Property with this address and unit number already exists papara piasto sto serivce.")
-  
-    if "UNIQUE constraint failed: ownerApplication.owner_id, ownerApplication.property_id" in msg:
-     return ConflictError("ownerapplication with this owner_id and property_id  already exists papara piasto sto serivce.")
-
-
-    # Γενικό fallback
-    return ConflictError("Integrity constraint violated.")
+    @app.errorhandler(Exception)
+    def handle_unexpected(e):
+        logger.exception("Unhandled error")
+        return _error("Internal server error", 500)

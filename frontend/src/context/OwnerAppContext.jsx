@@ -1,153 +1,72 @@
-import { createContext, useState, useCallback, useContext, use } from "react";
+import { createContext, useCallback, useContext, useMemo } from "react";
 import UserContext from "../context/UserContext";
-import axios from "axios";
+import { ownerAppsApi, tenantAppsApi } from "../api/applications";
+import { notifyError, notifySuccess } from "../utils/notify";
 
 const OwnerAppContext = createContext();
 
+const STATUS_MESSAGES = {
+  APPROVED: "Request approved.",
+  REJECTED: "Request rejected.",
+};
+
 function OwnerAppProvider({ children }) {
-    const { token, fetchProfile } = useContext(UserContext);
-    const [requests, setRequests] = useState([]);
-    const [message, setMessage] = useState("");
- 
-    console.log("good morning ownerAppconte");
-  const makeApp = useCallback(async (propID,token) => {
-   
+  const { fetchProfile } = useContext(UserContext);
+
+  const makeApp = useCallback(async (propertyId) => {
     try {
-      const response = await axios.post(`http://127.0.0.1:5000/api/v1/ownerApps/create/${propID}`, 
-      {}, 
-      {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      
-      if (response.status === 200 || response.status===202 || response.status===201) {
-        console.log(response.data);
-        setMessage("well done.");
-      } else {
-        console.error("Failed to make app",response.status);
-        
-      }
+      await ownerAppsApi.create(propertyId);
+      notifySuccess("Application sent to the admin.");
+      return true;
     } catch (error) {
-     console.log(error.response.data)
-     setMessage("You already made an application for this property.");
-     console.error(error)
+      notifyError(error, "Failed to send application.");
+      return false;
+    } finally {
+      fetchProfile();
     }
-    setTimeout(() => setMessage(""), 4000);
-  }, []);
+  }, [fetchProfile]);
 
-
-
-  const getRequests = useCallback(async (token) => {
-     
+  const deleteApp = useCallback(async (appId) => {
     try {
-      const response = await axios.get("http://127.0.0.1:5000/api/v1/owners/requests", {
-        headers: { Authorization: `Bearer ${token}` },
-      });
- 
-      if (response.status === 200 || response.status===202) {
-        console.log(response.data);
-        setRequests(response.data);
-      
-      } else {
-        console.error("Failed to get app");
-      }
+      await ownerAppsApi.remove(appId);
+      notifySuccess("Application deleted.");
     } catch (error) {
-      console.error("Failed to fetch requests", error);
+      notifyError(error, "Failed to delete application.");
+    } finally {
+      fetchProfile();
     }
-     
-  }, []);
+  }, [fetchProfile]);
 
-
-
-
-  const approveApp = useCallback(async (action,app_id,token) => {
+  const changeRequestStatus = useCallback(async (appId, status) => {
     try {
-      console.log(action)
-      const response = await axios.patch(
-        `http://127.0.0.1:5000/api/v1/owners//change/request/status/${app_id}`,
-        action,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-          },
-        }
-      );
-      if (response.status == 200) {
-        console.log(response.data);
-      }
+      const data = await tenantAppsApi.changeStatus(appId, status);
+      notifySuccess(STATUS_MESSAGES[status] ?? "Request updated.");
+      return data;
     } catch (error) {
-      console.error("Failed to fetch property", error);
+      notifyError(error, "Failed to change request status.");
+      return null;
+    } finally {
+      await fetchProfile();
     }
-   
-  }, []);
+  }, [fetchProfile]);
 
-
-
-
-  // this app is owner app for admin to accept the property
-  const deleteApp = useCallback(async (appId,token) => {
-     
+  const deleteRequest = useCallback(async (appId) => {
     try {
-      const response = await axios.delete(`http://127.0.0.1:5000/api/v1/ownerApps/delete/${appId}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
- 
-     console.log("i use fetchprofile")
-      if (response.status === 200 || response.status===202) {
-       setMessage("well done.");
-        console.log(response.data);
-      
-      } else {
-        console.error("Failed to delete app");
-      }
+      await tenantAppsApi.removeForOwner(appId);
+      notifySuccess("Request deleted.");
     } catch (error) {
-      console.error("Failed to delete app", error);
+      notifyError(error, "Failed to delete request.");
+    } finally {
+      fetchProfile();
     }
-     fetchProfile();
-     setTimeout(() => setMessage(""), 4000);
-  }, []);
+  }, [fetchProfile]);
 
-
-
-  // this is the request who tenant has make to owner to see the property
-  const deleteRequest = useCallback(async (appId,token) => {
-     
-    try {
-      const response = await axios.delete(`http://127.0.0.1:5000/api/v1/owners/delete/request/${appId}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
- 
-     console.log("i use fetchprofile")
-      if (response.status === 200 || response.status===202) {
-       setMessage("well done.");
-        console.log(response.data);
-      
-      } else {
-        console.error("Failed to delete app");
-      }
-    } catch (error) {
-      console.error("Failed to delete app", error);
-    }
-     fetchProfile();
-     setTimeout(() => setMessage(""), 4000);
-  }, []);
-  
-  
-
-  const valueToShare = {
-   makeApp,
-   deleteApp,
-   getRequests,
-   requests,
-   deleteRequest,
-   message
-  };
-
-  return (
-    <OwnerAppContext.Provider value={valueToShare}>
-      {children}
-    </OwnerAppContext.Provider>
+  const valueToShare = useMemo(
+    () => ({ makeApp, deleteApp, changeRequestStatus, deleteRequest }),
+    [makeApp, deleteApp, changeRequestStatus, deleteRequest]
   );
+
+  return <OwnerAppContext.Provider value={valueToShare}>{children}</OwnerAppContext.Provider>;
 }
 
 export { OwnerAppProvider };

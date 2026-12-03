@@ -1,35 +1,26 @@
-import { useEffect, useContext ,useState} from "react";
+import { useEffect, useContext } from "react";
 import { useNavigate } from "react-router-dom";
 import UserContext from "../../context/UserContext";
 import PropertyContext from "../../context/PropertyContext";
 import TenantContext from "../../context/TenantContext";
 
 export const TenantProfile = () => {
-  const { userProfile, fetchProfile } = useContext(UserContext);
+  const { userProfile, isAuthenticated, fetchProfile } = useContext(UserContext);
   const { fetchApprovedProperties, approvedProperties } =useContext(PropertyContext);
-  const { makeApp, message } = useContext(TenantContext);
-  const [refresh, setRefresh] = useState(false);
+  const { makeApp } = useContext(TenantContext);
 
   const navigate = useNavigate();
-  const token = sessionStorage.getItem("token");
 
  
-
-
   useEffect(() => {
-    if (token) {
+    if (isAuthenticated) {
       fetchApprovedProperties();
     }
-  }, [token]);
+  }, [isAuthenticated, fetchApprovedProperties]);
 
   return (
     <div className="min-h-screen bg-slate-950 text-white px-4 py-10">
       <div className="max-w-7xl mx-auto space-y-8">
-        {message && (
-          <div className="rounded-2xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-red-400 shadow-lg">
-            {message}
-          </div>
-        )}
 
         <div className="rounded-3xl border border-slate-800 bg-slate-900/80 p-8 shadow-2xl backdrop-blur">
           <div className="mb-8 text-center">
@@ -156,17 +147,17 @@ export const TenantProfile = () => {
                           const existingApp =
                             userProfile.tenant_applications?.find(
                               (app) =>
-                                app.property.address === property.address &&
+                                app.property?.id === property.id &&
                                 app.status === "PENDING"
                             );
 
                           return (
                             <button
                               type="button"
-                              onClick={() => {
+                              onClick={async () => {
                                 if (!existingApp) {
-                                  makeApp(property.id, token);
-                                  setRefresh(!refresh);
+                                  await makeApp(property.id);
+                                  fetchProfile();
                                 }
                               }}
                               disabled={!!existingApp}

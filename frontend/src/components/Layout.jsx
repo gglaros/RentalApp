@@ -1,18 +1,10 @@
+import { DemoBanner } from "./DemoBanner";
 import { Navbar } from "./Navbar";
-import { ThemeToggle } from "./ThemeToggle";
 
-export const Layout = ({ children }) => {
-  return (
-    <div className=" bg-background text-foreground ">
-      <Navbar />
-      <div className="absolute top-4 right-4">
-        <ThemeToggle />
-      </div>
-      <main className="transition-all duration-300 pt-20">
-        {children}
-      </main>
-    </div>
-
- 
-  );
-};
+export const Layout = ({ children }) => (
+  <div className="bg-background text-foreground">
+    <Navbar />
+    <main className="pt-20 pb-8">{children}</main>
+    <DemoBanner />
+  </div>
+);

@@ -1,42 +1,26 @@
-
-
-import { useState, useEffect, useContext } from "react";
-import OwnerAppCotext from "../../context/OwnerAppContext";
+import { useEffect, useContext } from "react";
+import OwnerAppContext from "../../context/OwnerAppContext";
 import AdminContext from "../../context/AdminContext";
+import { statusClass } from "../../utils/badges";
 
 export const AllOwnerApps = () => {
-  const { deleteApp } = useContext(OwnerAppCotext);
-  const { getAllApps, apps, approveApp } = useContext(AdminContext);
-
-  const token = sessionStorage.getItem("token");
-  const [refresh, setRefresh] = useState(false);
+  const { deleteApp } = useContext(OwnerAppContext);
+  const { getAllApps, apps, changeAppStatus } = useContext(AdminContext);
 
   useEffect(() => {
-    getAllApps(token);
-  }, [refresh]);
+    getAllApps();
+  }, [getAllApps]);
 
-  const handleDeleteApp = async (id, token) => {
-    await deleteApp(id, token);
-    setRefresh((prev) => !prev);
+  const handleDeleteApp = async (id) => {
+    await deleteApp(id);
+    getAllApps();
   };
 
-  const handleApproveApp = async (action, id, token) => {
-    await approveApp(action, id, token);
-    setRefresh((prev) => !prev);
+  const handleApproveApp = async (id) => {
+    await changeAppStatus(id, "APPROVED");
+    getAllApps();
   };
 
-  const getStatusStyle = (status) => {
-    switch (status?.toUpperCase()) {
-      case "APPROVED":
-        return "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30";
-      case "PENDING":
-        return "bg-yellow-500/15 text-yellow-400 border border-yellow-500/30";
-      case "REJECTED":
-        return "bg-red-500/15 text-red-400 border border-red-500/30";
-      default:
-        return "bg-slate-500/15 text-slate-300 border border-slate-500/30";
-    }
-  };
 
   return (
     <div className="min-h-screen bg-slate-950 text-white px-4 py-10">
@@ -96,7 +80,7 @@ export const AllOwnerApps = () => {
 
                         <td className="px-6 py-4">
                           <span
-                            className={`inline-flex rounded-full px-3 py-1 text-xs md:text-sm font-semibold ${getStatusStyle(
+                            className={`inline-flex rounded-full px-3 py-1 text-xs md:text-sm font-semibold ${statusClass(
                               app.status
                             )}`}
                           >
@@ -107,7 +91,7 @@ export const AllOwnerApps = () => {
                         <td className="px-6 py-4 text-center">
                           <button
                             type="button"
-                            onClick={() => handleDeleteApp(app.id, token)}
+                            onClick={() => handleDeleteApp(app.id)}
                             className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm font-medium text-red-400 transition-all hover:bg-red-500/20 hover:scale-105 active:scale-95"
                           >
                             Delete
@@ -119,7 +103,7 @@ export const AllOwnerApps = () => {
                             type="button"
                             disabled={isApproved}
                             onClick={() =>
-                              handleApproveApp({ status: "APPROVED" }, app.id, token)
+                              handleApproveApp(app.id)
                             }
                             className={`rounded-xl px-4 py-2 text-sm font-medium transition-all ${
                               isApproved

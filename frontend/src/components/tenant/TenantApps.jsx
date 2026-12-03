@@ -1,25 +1,25 @@
-import { useContext } from "react";
+import { useContext, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import UserContext from "../../context/UserContext";
-import OwnerAppCotext from "../../context/OwnerAppContext";
+import TenantContext from "../../context/TenantContext";
+import { statusClass } from "../../utils/badges";
 
 export const TenantApps = () => {
   const { userProfile,fetchProfile } = useContext(UserContext);
-  const { deleteApp, message } = useContext(OwnerAppCotext);
+  const { cancelApp } = useContext(TenantContext);
+  const navigate = useNavigate();
 
-  const token = sessionStorage.getItem("token");
 
-  const getStatusStyle = (status) => {
-    switch (status?.toUpperCase()) {
-      case "APPROVED":
-        return "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30";
-      case "PENDING":
-        return "bg-yellow-500/15 text-yellow-400 border border-yellow-500/30";
-      case "REJECTED":
-        return "bg-red-500/15 text-red-400 border border-red-500/30";
-      default:
-        return "bg-slate-500/15 text-slate-300 border border-slate-500/30";
-    }
+  useEffect(() => {
+    fetchProfile();
+  }, [fetchProfile]);
+
+  const handleCancel = async (app) => {
+    if (!window.confirm(`Cancel your application for ${app.property.address}?`)) return;
+    await cancelApp(app.id);
+    fetchProfile();
   };
+
 
   return (
     <div className="min-h-screen bg-slate-950 text-white px-4 py-10">
@@ -31,11 +31,6 @@ export const TenantApps = () => {
           </p>
         </div>
 
-        {message && (
-          <div className="mb-6 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-emerald-400 shadow-lg">
-            {message}
-          </div>
-        )}
 
         <div className="overflow-hidden rounded-3xl border border-slate-800 bg-slate-900/80 shadow-2xl backdrop-blur">
           {userProfile?.tenant_applications?.length > 0 ? (
@@ -48,6 +43,7 @@ export const TenantApps = () => {
                     <th className="px-6 py-4  font-semibold">Description</th>
                     <th className="px-6 py-4  font-semibold">Status</th>
                     <th className="px-6 py-4  font-semibold">Owner Email</th>
+                    <th className="px-6 py-4 text-center font-semibold">Action</th>
                   
                   
                   </tr>
@@ -59,7 +55,10 @@ export const TenantApps = () => {
                       key={app.id || index}
                       className="border-t border-slate-800 hover:bg-slate-800/40 transition-colors"
                     >
-                      <td className="px-6 py-4 font-medium text-slate-100">
+                      <td
+                        className="px-6 py-4 font-medium text-slate-100 cursor-pointer hover:text-violet-300"
+                        onClick={() => app.property.id && navigate(`/property/${app.property.id}`)}
+                      >
                         {app.property.address}
                       </td>
 
@@ -73,7 +72,7 @@ export const TenantApps = () => {
 
                       <td className="px-6 py-4">
                         <span
-                          className={`inline-flex rounded-full px-3 py-1 text-xs md:text-sm font-semibold ${getStatusStyle(
+                          className={`inline-flex rounded-full px-3 py-1 text-xs md:text-sm font-semibold ${statusClass(
                             app.status
                           )}`}
                         >
@@ -82,18 +81,19 @@ export const TenantApps = () => {
                       </td>
 
                       <td className="px-6 py-4 text-slate-300 break-all">
-                        {app.property.owner.email}
+                        {app.property.owner?.email}
                       </td>
 
-                      {/* <td className="px-6 py-4 text-center">
+                      <td className="px-6 py-4 text-center">
                         <button
                           type="button"
-                          onClick={() => deleteApp(app.id, token)}
-                          className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm font-medium text-red-400 transition-all hover:bg-red-500/20 hover:scale-105 active:scale-95"
+                          onClick={() => handleCancel(app)}
+                          className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm font-medium text-red-400 transition-all hover:bg-red-500/20"
                         >
-                          Delete
+                          {app.status === "PENDING" ? "Cancel" : "Remove"}
                         </button>
-                      </td> */}
+                      </td>
+
 
                     </tr>
                   ))}

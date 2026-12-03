@@ -1,63 +1,69 @@
-from flask import Blueprint, request, jsonify,Response,json
-from marshmallow import ValidationError
-from app.database.db.session import session_scope
-from app.api.schemas.users import UserCreateSchema, UserOutSchema,UserUpdateSchema
-from app.api.schemas.owner_schema import OwnerSchema
-from app.api.schemas.owner_application import  OwnerApplicationOutSchema,OwnerApplicationUpdateSchema
-from app.api.schemas.properties import PropertyOutSchema
-from app.services.users_service import UsersService
-from app.services.owner_service import OwnerService
-from app.services.auth_service import AuthService
-from app.api.http import use_schema,response_schema
-from app.auth.admin import admin_authenticate
-from app.auth.decorators import authenticate
-from termcolor import colored
+from flask import Blueprint, jsonify
 
+from app.api.http import page_args, use_schema
+from app.api.schemas import profile_schema_for
+from app.api.schemas.owner_application import OwnerApplicationOutSchema, OwnerApplicationUpdateSchema
+from app.api.schemas.properties import ImageReviewSchema, PendingImageSchema
+from app.api.schemas.users import UserOutSchema
+from app.auth.decorators import require_auth
+from app.database.db.session import session_scope
+from app.database.models.users import Role
+from app.services.owner_service import OwnerService
+from app.services.properties_service import PropertiesService
+from app.services.users_service import UsersService
 
 bp = Blueprint("admin", __name__)
 
 
-       
-@bp.get("/<int:user_id>")                                 #profile
-@admin_authenticate(require_admin=True)
+@bp.get("/<int:user_id>")
+@require_auth(Role.ADMIN)
 def get_user(user_id: int):
-    user = UsersService().get(user_id)
-    schema=AuthService().get_schemas_by_user(user)
-    return jsonify(schema.dump(user))
-
+    service = UsersService()
+    user = service.get_profile(service.get(user_id))
+    return jsonify(profile_schema_for(user).dump(user))
 
 
 @bp.get("/users")
-@admin_authenticate(require_admin=True)
+@require_auth(Role.ADMIN)
 def list_users():
-    users = UsersService().list()
-    return jsonify(UserOutSchema(many=True).dump(users))
-
+    return jsonify(UserOutSchema(many=True).dump(UsersService().list_all(**page_args())))
 
 
 @bp.delete("/user/delete/<int:user_id>")
-@admin_authenticate(require_admin=True)
-def delete_user(user_id:int ):
+@require_auth(Role.ADMIN)
+def delete_user(user_id: int, userAuth):
     with session_scope():
-        result = UsersService().force_delete_user(user_id)
-        return jsonify(result), 202
-    
-    
-    
-    
+        user = UsersService().delete(userAuth, user_id)
+        return jsonify({"user_deleted": True, "user_email": user.email}), 202
+
+
 @bp.patch("/change/status/<int:app_id>")
+@require_auth(Role.ADMIN)
 @use_schema(OwnerApplicationUpdateSchema)
-@admin_authenticate(require_admin=True)
-def update_owner_application_status(payload, app_id):
+def update_owner_application_status(payload, app_id: int, userAuth):
     with session_scope():
-        owner_app = OwnerService().update_owner_application_status(app_id, **payload)
-        OwnerService().update_property_status(owner_app)
+        owner_app = OwnerService().review_owner_application(app_id, payload["status"], userAuth)
         return jsonify(OwnerApplicationOutSchema().dump(owner_app)), 200
-    
 
 
 @bp.get("/all/ownerApps")
-@admin_authenticate(require_admin=True)
+@require_auth(Role.ADMIN)
 def list_owner_applications():
-    owner_apps = OwnerService().list_owner_applications()
-    return Response(json.dumps(OwnerApplicationOutSchema(many=True).dump(owner_apps), sort_keys=False), mimetype="application/json"), 200
+    owner_apps = OwnerService().list_owner_applications(**page_args())
+    return jsonify(OwnerApplicationOutSchema(many=True).dump(owner_apps)), 200
+
+
+@bp.get("/images/pending")
+@require_auth(Role.ADMIN)
+def list_pending_images():
+    images = PropertiesService().list_pending_images()
+    return jsonify(PendingImageSchema(many=True).dump(images)), 200
+
+
+@bp.patch("/images/<int:image_id>")
+@require_auth(Role.ADMIN)
+@use_schema(ImageReviewSchema)
+def review_image(payload, image_id: int, userAuth):
+    with session_scope():
+        result = PropertiesService().review_image(image_id, payload["status"], userAuth)
+        return jsonify(result), 200

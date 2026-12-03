@@ -70,4 +70,8 @@ alembic/
 
 app/migrations
 
+GUIDE.md
+GUIDE2.md
+
+
 >>>>>>> 43beff7e84d2e3ac1904bcd2af77a1a6bb30b02c

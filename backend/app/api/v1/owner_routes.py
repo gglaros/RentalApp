@@ -1,60 +1,53 @@
-from flask import Blueprint, request, jsonify,Response,json
-from marshmallow import ValidationError
-from termcolor import colored
-from app.api.schemas.tenant_application import TenantApplicationOutSchema
-from app.database.db.session import session_scope
-from app.api.schemas.users import UserCreateSchema, UserOutSchema,UserUpdateSchema
-from app.api.schemas.owner_schema import OwnerSchema
-from app.api.schemas.properties import PropertyOutSchema
-from app.services.users_service import UsersService
-from app.services.owner_service import OwnerService
-from app.api.schemas.tenant_application import TenantApplicationOutSchema,TenantApplicationUpdateSchema
-from app.api.schemas.tenant_schema import TenantSchema
+from flask import Blueprint, jsonify
+
+from app.api.http import page_args, use_schema
 from app.api.schemas.owner_requests import RequestsOutSchema
-from app.auth.admin import admin_authenticate
-from app.auth.decorators import authenticate
-from app.api.http import use_schema,response_schema
+from app.api.schemas.tenant_application import TenantApplicationOutSchema, TenantApplicationUpdateSchema
+from app.api.schemas.users import UserOutSchema
+from app.auth.decorators import require_auth
+from app.database.db.session import session_scope
+from app.database.models.users import Role
+from app.services.owner_service import OwnerService
+from app.services.users_service import UsersService
 
 bp = Blueprint("owners", __name__)
 
 
-
 @bp.get("/all")
+@require_auth(Role.ADMIN)
 def list_owners():
-    users = OwnerService().list_owners()
-    return Response(json.dumps(UserOutSchema(many=True).dump(users), sort_keys=False), mimetype="application/json"), 200
+    return jsonify(UserOutSchema(many=True).dump(UsersService().list_by_role(Role.OWNER, **page_args()))), 200
 
 
-
-@bp.delete("/delete/<int:owner_id>")        # delete my profile
-@authenticate(require_user=True)
-def delete_user(owner_id:int,userAuth):
+@bp.delete("/delete/<int:owner_id>")
+@require_auth()
+def delete_user(owner_id: int, userAuth):
     with session_scope():
-        result = OwnerService().delete_owner(owner_id,userAuth)
-        return jsonify(result), 202
-    
+        user = UsersService().delete(userAuth, owner_id)
+        return jsonify({"user_deleted": True, "user_role": user.role.value, "user_id": user.id}), 202
+
 
 @bp.get("/requests")
-@authenticate(require_user=True)
+@require_auth(Role.OWNER, Role.ADMIN)
 def get_requests(userAuth):
-    result = OwnerService().get_all_requests(userAuth)
-    schema = RequestsOutSchema(many=True)
-    return jsonify(schema.dump(result)), 200
+    return (
+        jsonify(RequestsOutSchema(many=True).dump(OwnerService().list_requests(userAuth, **page_args()))),
+        200,
+    )
 
 
 @bp.delete("/delete/request/<int:request_id>")
-@authenticate(require_user=True)
-def delete_request(request_id:int,userAuth):
+@require_auth(Role.OWNER, Role.ADMIN)
+def delete_request(request_id: int, userAuth):
     with session_scope():
-     result = OwnerService().delete_request(request_id,userAuth)
-     return jsonify(result)
+        OwnerService().delete_request(request_id, userAuth)
+        return jsonify({"request_deleted": True, "application_id": request_id}), 200
 
 
 @bp.patch("/change/request/status/<int:tenantApp_id>")
-@authenticate(require_user=True)              # 1ο wrapper
-@use_schema(TenantApplicationUpdateSchema)   # 2ο wrapper (πιο κοντά στη συνάρτηση)
-def change_status(tenantApp_id, payload, userAuth):
+@require_auth(Role.OWNER, Role.ADMIN)
+@use_schema(TenantApplicationUpdateSchema)
+def change_status(tenantApp_id: int, payload, userAuth):
     with session_scope():
-      tenant_app = OwnerService().update_tenant_application_status(tenantApp_id,**payload)
-      return jsonify(TenantApplicationOutSchema().dump(tenant_app)),200
-    
+        tenant_app = OwnerService().review_request(tenantApp_id, payload["status"], userAuth)
+        return jsonify(TenantApplicationOutSchema().dump(tenant_app)), 200

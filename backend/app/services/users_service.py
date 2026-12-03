@@ -1,105 +1,85 @@
-from argon2 import hash_password
-from termcolor import colored
+import logging
+
 from werkzeug.security import generate_password_hash
-from werkzeug.security import check_password_hash
-from app.database.models.users import User, Role
-from app.repositories.users_repository import UsersRepository
-from app.common.exceptions import  ConflictError, BadRequestError,NotFoundError
-from app.repositories.properties_repository import PropertiesRepository
-from app.repositories.owner_repository import OwnerRepository
-from app.repositories.owner_application_repository import OwnerApplicationRepository
-from app.validation.user_validation import UserValidation
-from sqlalchemy.inspection import inspect
-import time
+
+from app.common.exceptions import ConflictError, ForbiddenError, NotFoundError
+from app.config import settings
 from app.database.db.session import get_session
-from app.api.schemas.users import UserOutSchema
+from app.database.models.users import Role, User
+from app.demo.accounts import is_demo_account
+from app.repositories.users_repository import UsersRepository
+
+logger = logging.getLogger(__name__)
+
+_EDITABLE_FIELDS = {"email", "first_name", "last_name", "phone"}
+
 
 class UsersService:
     def __init__(self):
-        self.session = get_session() 
         self.users = UsersRepository(get_session())
-        self.props = PropertiesRepository(get_session())
-        self.owner_apps = OwnerApplicationRepository(get_session())
 
-    def sign_up(self, *, email: str, password: str, role: str, first_name=str, last_name=str, phone=str) -> User:
-        
+    def sign_up(
+        self, *, email: str, password: str, role: str, first_name=None, last_name=None, phone=None
+    ) -> User:
+        if self.users.get_by_email(email):
+            raise ConflictError("Email already registered")
+
         user = User(
             email=email,
             password_hash=generate_password_hash(password),
-            role = Role[role.upper()],
+            role=Role[role.upper()],
             first_name=first_name,
             last_name=last_name,
-            phone=phone,)
-        
-        
+            phone=phone,
+        )
         self.users.create(user)
-        
-        return { "user": UserOutSchema().dump(user)}, 201
-
-#////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-    def get(self,  userid) -> User | None:
-    
-        user=self.users.get(userid)      # user to be fetched
-        if  not user:
-         raise NotFoundError(f"user   not found in service")
-        print(colored(user ,"red"))
-        print( vars(user))
-
-        print("stop here!!!!!!!!!!") 
+        logger.info("New %s account %s", user.role.value, user.id)
         return user
-        
 
-#////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-    def list(self, limit=50, offset=0):
-        return self.users.list_all(limit=limit, offset=offset)
-
-#////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-    def update(self, userAuth, user_id: int, **fields) -> User:
+    def get(self, user_id: int) -> User:
         user = self.users.get(user_id)
         if not user:
-            raise NotFoundError(f"user not found")
+            raise NotFoundError("User not found")
+        return user
 
-        if user.id != userAuth.id:
-            raise BadRequestError(f"Access denied to update user data")
-        
-        print('\033[31m mpisk!@!@!@!\033[0m')
-       
-        if(fields["password"]!=""):
-           print("mpikaaaa!!!!!!!!!!!!!!@@@@@@@@@@@@@@@@")
-           fields["password_hash"] = generate_password_hash(fields.pop("password"))
-        
-        protected = {"id", "role", "created_at", "updated_at"}
-        
-        for k in list(fields.keys()):
-         if k in protected or fields[k] is None:
-            fields.pop(k, None)
-        
-        updated_user = self.users.update(user_id, **fields)
-        try:
-          self.session.commit()
-        except Exception as e:
-            print("COMMIT ERROR:", e)
-            self.session.rollback()
-            raise
+    def get_profile(self, user: User) -> User:
+        return self.users.get_profile(user.id, user.role)
 
-        return updated_user
-    
-    
-#////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-    
-    
-    def force_delete_user(self, user_id: int) -> dict:
-    
-     user=self.users.get(user_id)
-     if not user:
-        raise NotFoundError(f"user not found in service")
-    
-     self.users.delete(user)
-     return {"user_deleted": True,"user_email":user.email}  
+    def list_all(self, limit=50, offset=0) -> list[User]:
+        return self.users.list_all(limit=limit, offset=offset)
 
+    def list_by_role(self, role: Role, limit=50, offset=0) -> list[User]:
+        return self.users.list_by_role(role, limit=limit, offset=offset)
+
+    def update(self, actor: User, user_id: int, **fields) -> User:
+        user = self.get(user_id)
+        if user.id != actor.id:
+            raise ForbiddenError("You can only update your own profile")
+
+        changes = {k: v for k, v in fields.items() if k in _EDITABLE_FIELDS and v is not None}
+        if settings.DEMO_MODE and is_demo_account(user):
+            if fields.get("password") or (changes.get("email") and changes["email"] != user.email):
+                raise ForbiddenError("Changing the email or password of demo accounts is disabled")
+        if (
+            changes.get("email")
+            and changes["email"] != user.email
+            and self.users.get_by_email(changes["email"])
+        ):
+            raise ConflictError("Email already in use.")
+
+        password = fields.get("password")
+        if password:
+            changes["password_hash"] = generate_password_hash(password)
+
+        return self.users.update(user, **changes)
+
+    def delete(self, actor: User, user_id: int) -> User:
+        user = self.get(user_id)
+        if user.id != actor.id and actor.role != Role.ADMIN:
+            raise ForbiddenError("You can only delete your own account")
+        if settings.DEMO_MODE and is_demo_account(user):
+            raise ForbiddenError("Demo accounts cannot be deleted")
+
+        self.users.delete(user)
+        logger.info("User %s deleted account %s", actor.id, user.id)
+        return user

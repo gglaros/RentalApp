@@ -1,24 +1,23 @@
-import { useState, useEffect, useContext } from "react";
+import { useEffect, useContext } from "react";
 import { useNavigate } from "react-router-dom";
 import UserContext from "../../context/UserContext";
 import PropertyContext from "../../context/PropertyContext";
+import { statusClass } from "../../utils/badges";
 
 export const AdminProfile = () => {
   const { userProfile } = useContext(UserContext);
   const { deleteProperty, fetchProperties, properties } =
     useContext(PropertyContext);
 
-  const [refresh, setRefresh] = useState(false);
   const navigate = useNavigate();
-  const token = sessionStorage.getItem("token");
 
   useEffect(() => {
-    fetchProperties(token);
-  }, [refresh]);
+    fetchProperties();
+  }, [fetchProperties]);
 
-  const handleDelete = async (id, token) => {
-    await deleteProperty(id, token);
-    setRefresh((prev) => !prev);
+  const handleDelete = async (id) => {
+    await deleteProperty(id);
+    fetchProperties();
   };
 
   const handleUsers = (event) => {
@@ -29,18 +28,6 @@ export const AdminProfile = () => {
     navigate("/AllUsers");
   };
 
-  const getStatusStyle = (status) => {
-    switch (status?.toUpperCase()) {
-      case "APPROVED":
-        return "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30";
-      case "PENDING":
-        return "bg-yellow-500/15 text-yellow-400 border border-yellow-500/30";
-      case "REJECTED":
-        return "bg-red-500/15 text-red-400 border border-red-500/30";
-      default:
-        return "bg-slate-500/15 text-slate-300 border border-slate-500/30";
-    }
-  };
 
   return (
     <div className="min-h-screen bg-slate-950 text-white px-4 py-10">
@@ -91,6 +78,14 @@ export const AdminProfile = () => {
               className="rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-5 py-3 text-sm font-medium text-cyan-400 transition-all hover:bg-cyan-500/20 hover:scale-105 active:scale-95"
             >
               See All Users
+            </button>
+
+            <button
+              type="button"
+              onClick={() => navigate("/PendingImages")}
+              className="rounded-xl border border-yellow-500/30 bg-yellow-500/10 px-5 py-3 text-sm font-medium text-yellow-400 transition-all hover:bg-yellow-500/20 hover:scale-105 active:scale-95"
+            >
+              Review Photos
             </button>
 
             <button
@@ -155,7 +150,7 @@ export const AdminProfile = () => {
                       </td>
                       <td className="px-6 py-4">
                         <span
-                          className={`inline-flex rounded-full px-3 py-1 text-xs md:text-sm font-semibold ${getStatusStyle(
+                          className={`inline-flex rounded-full px-3 py-1 text-xs md:text-sm font-semibold ${statusClass(
                             property.status
                           )}`}
                         >
@@ -168,7 +163,7 @@ export const AdminProfile = () => {
                       <td className="px-6 py-4 text-center">
                         <button
                           type="button"
-                          onClick={() => handleDelete(property.id, token)}
+                          onClick={() => handleDelete(property.id)}
                           className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm font-medium text-red-400 transition-all hover:bg-red-500/20 hover:scale-105 active:scale-95"
                         >
                           Delete
