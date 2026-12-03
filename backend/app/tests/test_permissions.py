@@ -1,13 +1,16 @@
 import pytest
 
 
-@pytest.mark.parametrize("method,url", [
-    ("get", "/api/v1/owners/all"),
-    ("get", "/api/v1/tenants/all"),
-    ("get", "/api/v1/admin/users"),
-    ("get", "/api/v1/admin/all/ownerApps"),
-    ("get", "/api/v1/properties/"),
-])
+@pytest.mark.parametrize(
+    "method,url",
+    [
+        ("get", "/api/v1/owners/all"),
+        ("get", "/api/v1/tenants/all"),
+        ("get", "/api/v1/admin/users"),
+        ("get", "/api/v1/admin/all/ownerApps"),
+        ("get", "/api/v1/properties/"),
+    ],
+)
 def test_admin_only_endpoints(client, users, method, url):
     assert getattr(client, method)(url).status_code == 401
     assert getattr(client, method)(url, headers=users["h"]["owner"]).status_code == 403
@@ -16,8 +19,12 @@ def test_admin_only_endpoints(client, users, method, url):
 
 
 def test_tenant_cannot_create_property(client, users):
-    r = client.post("/api/v1/properties/", data={"address": "x"}, headers=users["h"]["tenant"],
-                    content_type="multipart/form-data")
+    r = client.post(
+        "/api/v1/properties/",
+        data={"address": "x"},
+        headers=users["h"]["tenant"],
+        content_type="multipart/form-data",
+    )
     assert r.status_code == 403
 
 

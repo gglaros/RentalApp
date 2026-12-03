@@ -1,59 +1,52 @@
 import logging
-from app.database.db.session import get_session
-from werkzeug.security import check_password_hash
 from datetime import datetime, timezone
-from app.common.exceptions import UnauthorizedError
-from app.repositories.users_repository import UsersRepository
-from app.api.schemas.users import UserOutSchema
-from app.api.schemas.owner_schema import OwnerSchema
-from app.api.schemas.tenant_schema import TenantSchema
+
+from werkzeug.security import check_password_hash, generate_password_hash
+
+from app.auth.token import create_token, decode_token
+from app.common.exceptions import NotFoundError, UnauthorizedError
+from app.config import settings
+from app.database.db.session import get_session
+from app.database.models.users import User
 from app.repositories.revoked_tokens_repository import RevokedTokensRepository
-from app.auth.token import create_token,decode_token
+from app.repositories.users_repository import UsersRepository
 
 logger = logging.getLogger(__name__)
+
+_DUMMY_HASH = generate_password_hash("timing-attack-protection")
 
 
 class AuthService:
     def __init__(self):
-        self.session = get_session()
-        self.users_repo = UsersRepository(get_session())
+        session = get_session()
+        self.users = UsersRepository(session)
+        self.revoked = RevokedTokensRepository(session)
 
-
-    def get_schemas_by_user(self, user):
-        if user.role.name == "OWNER":
-            schema = OwnerSchema()
-        elif user.role.name == "TENANT":
-            schema = TenantSchema()
-        else:
-            schema = UserOutSchema()
-        return schema
-
-
-    def login(self, email: str, password: str):
-        user = self.users_repo.get_by_email(email)
-
-        if not user or not check_password_hash(user.password_hash, password):
-            logger.warning("Failed login for %s", email)
+    def login(self, email: str, password: str, ip: str | None = None) -> tuple[User, str]:
+        user = self.users.get_by_email(email)
+        password_ok = check_password_hash(user.password_hash if user else _DUMMY_HASH, password)
+        if not user or not user.is_active or not password_ok:
+            logger.warning("Failed login for %s from %s", email, ip or "-")
             raise UnauthorizedError("Invalid email or password.")
 
-        logger.info("User %s logged in (%s)", user.id, user.role.value)
+        logger.info("User %s logged in (%s) from %s", user.id, user.role.value, ip or "-")
+        return user, create_token(user_id=user.id, role=user.role.value)
 
-        schema = self.get_schemas_by_user(user)
-        token = create_token(user_id=user.id, role=user.role.value)
+    def demo_login(self, role: str, ip: str | None = None) -> tuple[User, str]:
+        from app.demo.accounts import DEMO_ACCOUNTS
 
-        decode_token(token)
+        if not settings.DEMO_MODE:
+            raise NotFoundError("Resource not found")
+        user = self.users.get_by_email(DEMO_ACCOUNTS[role]["email"])
+        if not user or not user.is_active:
+            raise NotFoundError("Demo data is not loaded yet")
+        logger.info("Demo login as %s from %s", role, ip or "-")
+        return user, create_token(user_id=user.id, role=user.role.value)
 
-
-        return {"user": schema.dump(user), "token": token}, 200
-
-
-    def logout(self, user, token: str):
-        decoded = decode_token(token)
-        expires_at = datetime.fromtimestamp(decoded["exp"], tz=timezone.utc).replace(tzinfo=None)
-        RevokedTokensRepository(self.session).add(
-            jti=token,
-            user_id=user.id,
-            expires_at=expires_at,
-        )
+    def logout(self, user: User, token: str) -> None:
+        payload = decode_token(token)
+        expires_at = datetime.fromtimestamp(payload["exp"], tz=timezone.utc).replace(tzinfo=None)
+        self.revoked.add(token, user_id=user.id, expires_at=expires_at)
+        if settings.TOKEN_PRUNE_ON_LOGOUT:
+            self.revoked.prune_expired()
         logger.info("User %s logged out", user.id)
-        return {"message": "Token revoked successfully."}, 200

@@ -1,6 +1,8 @@
 import { useState, useContext } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import UserContext from "../context/UserContext";
+import { errorMessage } from "../utils/api";
+import { DemoLogin } from "../components/DemoLogin";
 
 export const LogIn = () => {
   const [email, setEmail] = useState("");
@@ -23,8 +25,8 @@ export const LogIn = () => {
     try {
       await login(email, password);
       navigate(redirectTo, { replace: true });
-    } catch {
-      setError("Invalid email or password");
+    } catch (err) {
+      setError(errorMessage(err, "Invalid email or password"));
     } finally {
       setLoading(false);
     }
@@ -84,6 +86,8 @@ export const LogIn = () => {
               {loading ? "Logging in..." : "Log in"}
             </button>
           </form>
+
+          <DemoLogin />
         </div>
       </div>
     </div>

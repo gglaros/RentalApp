@@ -1,8 +1,10 @@
-import { useContext, useEffect, useState } from "react";
+import { useCallback, useContext, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import PropertyContext from "../context/PropertyContext";
 import UserContext from "../context/UserContext";
 import { ImagePicker } from "../components/ImagePicker";
+import { notifyError, notifySuccess } from "../utils/notify";
+import { firstError, validateProperty } from "../utils/validation";
 import { MAX_IMAGES, errorMessage, getImages, imageUrl, isApproved } from "../utils/api";
 
 const inputClass =
@@ -21,7 +23,6 @@ const NUMERIC = ["price", "square_feet", "year_built"];
 export const EditProperty = () => {
   const { id } = useParams();
   const navigate = useNavigate();
-  const token = sessionStorage.getItem("token");
   const { userProfile, fetchProfile } = useContext(UserContext);
   const { getProperty, updateProperty, uploadImages, deleteImage, setCoverImage } = useContext(PropertyContext);
 
@@ -32,45 +33,41 @@ export const EditProperty = () => {
   const [saving, setSaving] = useState(false);
   const [busyImage, setBusyImage] = useState(null);
   const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
 
-  const flash = (msg) => {
-    setMessage(msg);
-    setTimeout(() => setMessage(""), 3000);
-  };
-
-  const applyProperty = (p) => {
+  const applyProperty = useCallback((p) => {
     setProperty(p);
     setForm(Object.fromEntries(FIELDS.map((f) => [f, p[f] ?? ""])));
-  };
+  }, []);
 
   useEffect(() => {
-    const load = async () => {
-      try {
-        applyProperty(await getProperty(id, token));
-      } catch (err) {
-        setError(errorMessage(err, "Failed to load property"));
-      } finally {
-        setLoading(false);
-      }
+    let active = true;
+    getProperty(id)
+      .then((p) => active && applyProperty(p))
+      .catch((err) => active && setError(errorMessage(err, "Failed to load property")))
+      .finally(() => active && setLoading(false));
+    return () => {
+      active = false;
     };
-    load();
-  }, [id]);
+  }, [id, getProperty, applyProperty]);
 
   const handleChange = (e) => setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
 
   const handleSave = async (e) => {
     e.preventDefault();
-    setError("");
+    const problem = firstError(validateProperty(form));
+    if (problem) {
+      notifyError(null, problem);
+      return;
+    }
     setSaving(true);
     try {
       const payload = Object.fromEntries(
         FIELDS.map((f) => [f, NUMERIC.includes(f) ? Number(form[f]) : form[f]])
       );
-      applyProperty(await updateProperty(id, payload, token));
-      flash("Property details saved");
+      applyProperty(await updateProperty(id, payload));
+      notifySuccess("Property details saved");
     } catch (err) {
-      setError(errorMessage(err, "Failed to save property"));
+      notifyError(err, "Failed to save property");
     } finally {
       setSaving(false);
     }
@@ -78,15 +75,14 @@ export const EditProperty = () => {
 
   const handleUpload = async () => {
     if (!newImages.length) return;
-    setError("");
     setBusyImage("upload");
     try {
-      setProperty(await uploadImages(id, newImages, token));
+      setProperty(await uploadImages(id, newImages));
       setNewImages([]);
       fetchProfile();
-      flash("Photos uploaded");
+      notifySuccess("Photos uploaded");
     } catch (err) {
-      setError(errorMessage(err, "Failed to upload photos"));
+      notifyError(err, "Failed to upload photos");
     } finally {
       setBusyImage(null);
     }
@@ -94,26 +90,24 @@ export const EditProperty = () => {
 
   const handleDeleteImage = async (img) => {
     if (!window.confirm("Delete this photo?")) return;
-    setError("");
     setBusyImage(img.id);
     try {
-      setProperty(await deleteImage(id, img.id, token));
+      setProperty(await deleteImage(id, img.id));
       fetchProfile();
     } catch (err) {
-      setError(errorMessage(err, "Failed to delete photo"));
+      notifyError(err, "Failed to delete photo");
     } finally {
       setBusyImage(null);
     }
   };
 
   const handleSetCover = async (img) => {
-    setError("");
     setBusyImage(img.id);
     try {
-      setProperty(await setCoverImage(id, img.id, token));
+      setProperty(await setCoverImage(id, img.id));
       fetchProfile();
     } catch (err) {
-      setError(errorMessage(err, "Failed to change cover photo"));
+      notifyError(err, "Failed to change cover photo");
     } finally {
       setBusyImage(null);
     }
@@ -173,11 +167,6 @@ export const EditProperty = () => {
           </p>
         </div>
 
-        {message && (
-          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-400">
-            {message}
-          </div>
-        )}
         {error && (
           <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-400">
             {error}

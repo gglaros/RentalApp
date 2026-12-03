@@ -1,51 +1,31 @@
 import { useParams, useNavigate } from "react-router-dom";
-import { useContext, useEffect, useState } from "react";
+import { useCallback, useContext } from "react";
 import { propertiesApi } from "./api/properties";
 import { ImageGallery } from "./components/ImageGallery";
 import UserContext from "./context/UserContext";
 import TenantContext from "./context/TenantContext";
-import { getImages } from "./utils/api";
+import { errorMessage, getImages } from "./utils/api";
+import { useAsync } from "./hooks/useAsync";
 
 export const PropertyDetails = () => {
   const { id } = useParams();
   const navigate = useNavigate();
 
-  const [property, setProperty] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-
   const { userProfile, fetchProfile, isAuthenticated } = useContext(UserContext);
-  const { makeApp, message } = useContext(TenantContext);
+  const { makeApp } = useContext(TenantContext);
 
-  useEffect(() => {
-    const fetchProperty = async () => {
+  const loadProperty = useCallback(async () => {
+    if (isAuthenticated) {
       try {
-        setLoading(true);
-        setError("");
-
-        let data = null;
-        if (isAuthenticated) {
-          try {
-            data = await propertiesApi.get(id);
-          } catch {
-            data = null;
-          }
-        }
-        if (!data) {
-          data = await propertiesApi.getPublic(id);
-        }
-
-        setProperty(data);
-      } catch (err) {
-        setError("Failed to load property details");
-        console.error(err);
-      } finally {
-        setLoading(false);
+        return await propertiesApi.get(id);
+      } catch {
+        return propertiesApi.getPublic(id);
       }
-    };
-
-    fetchProperty();
+    }
+    return propertiesApi.getPublic(id);
   }, [id, isAuthenticated]);
+
+  const { data: property, loading, error } = useAsync(loadProperty);
 
   const renderAction = () => {
     if (!property || property.status !== "APPROVED") return null;
@@ -113,7 +93,7 @@ export const PropertyDetails = () => {
       <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center px-4">
         <div className="w-full max-w-md rounded-3xl border border-red-500/20 bg-slate-900 p-8 text-center shadow-2xl">
           <h2 className="text-2xl font-bold text-red-400 mb-3">Something went wrong</h2>
-          <p className="text-slate-400 mb-6">{error || "Property not found"}</p>
+          <p className="text-slate-400 mb-6">{error ? errorMessage(error, "Failed to load property details") : "Property not found"}</p>
           <button
             onClick={() => navigate(-1)}
             className="rounded-xl bg-violet-500 px-5 py-3 font-semibold text-white transition hover:bg-violet-400"
@@ -228,9 +208,7 @@ export const PropertyDetails = () => {
           </div>
 
           <div className="border-t border-slate-800 bg-slate-950/40 px-6 py-4 flex flex-wrap items-center justify-between gap-3">
-            <span className="text-sm text-slate-400">
-              {message}
-            </span>
+            <span />
             {renderAction()}
           </div>
         </div>

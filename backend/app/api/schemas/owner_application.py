@@ -1,4 +1,5 @@
 from marshmallow import Schema, fields, validate
+
 from app.api.schemas.properties import PropertyMiniSchema
 
 
@@ -11,4 +12,4 @@ class OwnerApplicationOutSchema(Schema):
 
 
 class OwnerApplicationUpdateSchema(Schema):
-     status = fields.String(required=True, validate=validate.OneOf(["PENDING", "APPROVED", "REJECTED"]))
+    status = fields.String(required=True, validate=validate.OneOf(["PENDING", "APPROVED", "REJECTED"]))

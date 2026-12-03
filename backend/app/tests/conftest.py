@@ -1,15 +1,6 @@
 import os
-import tempfile
 
 import pytest
-
-_TMP = tempfile.mkdtemp(prefix="rental-tests-")
-os.environ["DATABASE_URL"] = f"sqlite:///{_TMP}/test.db"
-os.environ["UPLOAD_FOLDER"] = os.path.join(_TMP, "uploads")
-os.environ["APP_ENV"] = "testing"
-os.environ["SECRET_KEY"] = "test-secret-key-that-is-long-enough-1234"
-os.environ["LOG_LEVEL"] = "WARNING"
-
 from werkzeug.security import generate_password_hash
 
 from app import create_app
@@ -18,6 +9,7 @@ from app.database.db.base import Base
 from app.database.db.engine import engine
 from app.database.db.session import get_session, remove_scoped_session
 from app.database.models.users import Role, User
+from app.extensions import limiter
 from app.tests.helpers import image
 
 PASSWORD = "password123"
@@ -33,6 +25,7 @@ def app():
 @pytest.fixture(autouse=True)
 def clean_db(app):
     remove_scoped_session()
+    limiter.reset()
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
     folder = settings.UPLOAD_FOLDER
@@ -58,6 +51,7 @@ def make_user():
         user_id = user.id
         remove_scoped_session()
         return user_id
+
     return _make
 
 
@@ -67,6 +61,7 @@ def login(client):
         r = client.post("/api/v1/users/login", json={"email": email, "password": PASSWORD})
         assert r.status_code == 200, r.get_json()
         return {"Authorization": f"Bearer {r.get_json()['token']}"}
+
     return _login
 
 
@@ -86,16 +81,20 @@ def users(make_user, login):
 def create_property(client):
     def _create(headers, address="Ermou 10", images=0, **extra):
         data = {
-            "address": address, "price": "750", "description": "Nice flat",
-            "unit_number": "A1", "square_feet": "80", "year_built": "2005",
+            "address": address,
+            "price": "750",
+            "description": "Nice flat",
+            "unit_number": "A1",
+            "square_feet": "80",
+            "year_built": "2005",
             **extra,
         }
         if images:
             data["images"] = [image(f"p{i}.jpg") for i in range(images)]
-        r = client.post("/api/v1/properties/", data=data, headers=headers,
-                        content_type="multipart/form-data")
+        r = client.post("/api/v1/properties/", data=data, headers=headers, content_type="multipart/form-data")
         assert r.status_code == 201, r.get_json()
         return r.get_json()
+
     return _create
 
 
@@ -103,8 +102,11 @@ def create_property(client):
 def approve_images(client):
     def _approve_images(admin_headers):
         for img in client.get("/api/v1/admin/images/pending", headers=admin_headers).get_json():
-            r = client.patch(f"/api/v1/admin/images/{img['id']}", json={"status": "APPROVED"}, headers=admin_headers)
+            r = client.patch(
+                f"/api/v1/admin/images/{img['id']}", json={"status": "APPROVED"}, headers=admin_headers
+            )
             assert r.status_code == 200, r.get_json()
+
     return _approve_images
 
 
@@ -112,6 +114,9 @@ def approve_images(client):
 def approve(client):
     def _approve(prop_id, owner_headers, admin_headers):
         app_id = client.post(f"/api/v1/ownerApps/create/{prop_id}", headers=owner_headers).get_json()["id"]
-        r = client.patch(f"/api/v1/admin/change/status/{app_id}", json={"status": "APPROVED"}, headers=admin_headers)
+        r = client.patch(
+            f"/api/v1/admin/change/status/{app_id}", json={"status": "APPROVED"}, headers=admin_headers
+        )
         assert r.status_code == 200, r.get_json()
+
     return _approve

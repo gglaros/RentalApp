@@ -1,17 +1,14 @@
-import { useState,useContext, useEffect } from "react";
-import { Navbar } from "../components/Navbar";
-import { ThemeToggle } from "../components/ThemeToggle";
+import { useContext, useEffect } from "react";
 import PropertyContext from "../context/PropertyContext";
 import { Link } from "react-router-dom";
 import { getImages, imageUrl } from "../utils/api";
 
 export const Home = () => {
   const { fetchApprovedProperties, approvedProperties } =  useContext(PropertyContext);
-  const [status, setStatus] = useState("");
 
   useEffect(() => {
     fetchApprovedProperties();
-  }, []);
+  }, [fetchApprovedProperties]);
 
   return (
     <>

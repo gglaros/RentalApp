@@ -2,36 +2,24 @@ import { useContext, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import UserContext from "../../context/UserContext";
 import TenantContext from "../../context/TenantContext";
+import { statusClass } from "../../utils/badges";
 
 export const TenantApps = () => {
   const { userProfile,fetchProfile } = useContext(UserContext);
-  const { cancelApp, message } = useContext(TenantContext);
+  const { cancelApp } = useContext(TenantContext);
   const navigate = useNavigate();
 
-  const token = sessionStorage.getItem("token");
 
   useEffect(() => {
     fetchProfile();
-  }, []);
+  }, [fetchProfile]);
 
   const handleCancel = async (app) => {
     if (!window.confirm(`Cancel your application for ${app.property.address}?`)) return;
-    await cancelApp(app.id, token);
+    await cancelApp(app.id);
     fetchProfile();
   };
 
-  const getStatusStyle = (status) => {
-    switch (status?.toUpperCase()) {
-      case "APPROVED":
-        return "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30";
-      case "PENDING":
-        return "bg-yellow-500/15 text-yellow-400 border border-yellow-500/30";
-      case "REJECTED":
-        return "bg-red-500/15 text-red-400 border border-red-500/30";
-      default:
-        return "bg-slate-500/15 text-slate-300 border border-slate-500/30";
-    }
-  };
 
   return (
     <div className="min-h-screen bg-slate-950 text-white px-4 py-10">
@@ -43,11 +31,6 @@ export const TenantApps = () => {
           </p>
         </div>
 
-        {message && (
-          <div className="mb-6 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-emerald-400 shadow-lg">
-            {message}
-          </div>
-        )}
 
         <div className="overflow-hidden rounded-3xl border border-slate-800 bg-slate-900/80 shadow-2xl backdrop-blur">
           {userProfile?.tenant_applications?.length > 0 ? (
@@ -89,7 +72,7 @@ export const TenantApps = () => {
 
                       <td className="px-6 py-4">
                         <span
-                          className={`inline-flex rounded-full px-3 py-1 text-xs md:text-sm font-semibold ${getStatusStyle(
+                          className={`inline-flex rounded-full px-3 py-1 text-xs md:text-sm font-semibold ${statusClass(
                             app.status
                           )}`}
                         >

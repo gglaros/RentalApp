@@ -1,16 +1,20 @@
 from flask import g, has_request_context
-from marshmallow import Schema, fields, validate, EXCLUDE
+from marshmallow import EXCLUDE, Schema, fields, validate
 
+from app.api.schemas.fields import year_built
 from app.api.schemas.users import UserOutSchema
+
+PRICE = validate.Range(min=1, max=1_000_000)
+SQFT = validate.Range(min=1, max=10_000)
 
 
 class PropertyCreateSchema(Schema):
     address = fields.String(required=True, validate=validate.Length(min=3, max=200))
-    price = fields.Int(required=True, validate=validate.Range(min=1))
+    price = fields.Int(required=True, validate=PRICE)
     description = fields.String(required=True, validate=validate.Length(min=1, max=200))
     unit_number = fields.String(required=True, validate=validate.Length(min=1, max=10))
-    square_feet = fields.Integer(required=True , validate=validate.Range(min=1))
-    year_built = fields.Integer(required=True ,validate=validate.Range(min=1))
+    square_feet = fields.Integer(required=True, validate=SQFT)
+    year_built = fields.Integer(required=True, validate=year_built)
 
     class Meta:
         unknown = EXCLUDE
@@ -61,11 +65,11 @@ class PropertyUpdateSchema(Schema):
         unknown = EXCLUDE
 
     address = fields.String(validate=validate.Length(min=3, max=200), load_default=None)
-    price = fields.Int(validate=validate.Range(min=1), load_default=None)
+    price = fields.Int(validate=PRICE, load_default=None)
     description = fields.String(validate=validate.Length(min=1, max=200), load_default=None)
     unit_number = fields.String(validate=validate.Length(min=1, max=10), load_default=None)
-    square_feet = fields.Integer(validate=validate.Range(min=1), load_default=None)
-    year_built = fields.Integer(validate=validate.Range(min=1), load_default=None)
+    square_feet = fields.Integer(validate=SQFT, load_default=None)
+    year_built = fields.Integer(validate=year_built, load_default=None)
 
 
 class PropertyMiniSchema(Schema):
@@ -73,15 +77,16 @@ class PropertyMiniSchema(Schema):
     image = fields.String()
     address = fields.String()
     unit_number = fields.String()
-    description= fields.String()
+    description = fields.String()
     year_built = fields.String()
     owner = fields.Nested(UserOutSchema)
+
 
 class PropertySchema(Schema):
     id = fields.Int()
     address = fields.String()
     unit_number = fields.String()
-    description= fields.String()
+    description = fields.String()
     year_built = fields.String()
 
 

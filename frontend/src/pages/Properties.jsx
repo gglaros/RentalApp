@@ -8,47 +8,43 @@ const inputClass =
 
 const EMPTY = { q: "", min_price: "", max_price: "", min_sqft: "", max_sqft: "", sort: "newest" };
 
+const paramsToFilters = (params) => ({ ...EMPTY, ...Object.fromEntries(params.entries()) });
+
+const activeOnly = (f) => Object.fromEntries(Object.entries(f).filter(([, v]) => v !== ""));
+
 export const Properties = () => {
   const { fetchApprovedProperties, approvedProperties } = useContext(PropertyContext);
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const initial = { ...EMPTY, ...Object.fromEntries(searchParams.entries()) };
-  const [filters, setFilters] = useState(initial);
+  const [filters, setFilters] = useState(() => paramsToFilters(searchParams));
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
 
-  const runSearch = async (f) => {
-    setLoading(true);
-    const result = await fetchApprovedProperties(f);
-    setFailed(result === null);
-    setLoading(false);
-  };
-
   useEffect(() => {
-    runSearch(initial);
-  }, []);
+    let active = true;
+    const current = paramsToFilters(searchParams);
+    setFilters(current);
+    setLoading(true);
+    fetchApprovedProperties(current).then((result) => {
+      if (!active) return;
+      setFailed(result === null);
+      setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [searchParams, fetchApprovedProperties]);
 
   const handleChange = (e) => setFilters((prev) => ({ ...prev, [e.target.name]: e.target.value }));
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    const active = Object.fromEntries(Object.entries(filters).filter(([, v]) => v !== ""));
-    setSearchParams(active);
-    runSearch(filters);
+    setSearchParams(activeOnly(filters));
   };
 
-  const handleReset = () => {
-    setFilters(EMPTY);
-    setSearchParams({});
-    runSearch(EMPTY);
-  };
+  const handleReset = () => setSearchParams({});
 
-  const handleSort = (e) => {
-    const next = { ...filters, sort: e.target.value };
-    setFilters(next);
-    setSearchParams(Object.fromEntries(Object.entries(next).filter(([, v]) => v !== "")));
-    runSearch(next);
-  };
+  const handleSort = (e) => setSearchParams(activeOnly({ ...filters, sort: e.target.value }));
 
   return (
     <div className="min-h-screen bg-slate-950 text-white px-4 py-10">

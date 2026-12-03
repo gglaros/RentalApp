@@ -1,7 +1,10 @@
 import hashlib
-from datetime import datetime
-from sqlalchemy import select, delete
+from datetime import datetime, timezone
+
+from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+
 from app.database.models.revokedToken import RevokedToken
 
 
@@ -19,15 +22,19 @@ class RevokedTokensRepository:
         stmt = select(RevokedToken.id).where(RevokedToken.jti == _fingerprint(token))
         return self.session.execute(stmt).scalar() is not None
 
-    def add(self, jti: str, user_id: int | None, expires_at: datetime) -> None:
-        fingerprint = _fingerprint(jti)
-        if self.is_revoked(jti):
+    def add(self, token: str, user_id: int | None, expires_at: datetime) -> None:
+        if self.is_revoked(token):
             return
-        self.session.add(RevokedToken(jti=fingerprint, user_id=user_id, expires_at=expires_at))
-        self.session.flush()
+        try:
+            with self.session.begin_nested():
+                self.session.add(
+                    RevokedToken(jti=_fingerprint(token), user_id=user_id, expires_at=expires_at)
+                )
+        except IntegrityError:
+            pass
 
     def prune_expired(self) -> int:
-        now = datetime.utcnow()
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
         stmt = delete(RevokedToken).where(RevokedToken.expires_at <= now)
         res = self.session.execute(stmt)
         return res.rowcount or 0

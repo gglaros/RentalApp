@@ -18,7 +18,5 @@ def register_security_headers(app: Flask) -> None:
             response.headers.setdefault(name, value)
 
         if settings.ENV == "production":
-            response.headers.setdefault(
-                "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
-            )
+            response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
         return response

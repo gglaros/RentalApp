@@ -1,7 +1,8 @@
 from sqlalchemy import select
 from sqlalchemy.orm import joinedload
+
 from app.database.models.property import Property
-from app.database.models.propertyImage import PropertyImage, ImageStatus
+from app.database.models.propertyImage import ImageStatus, PropertyImage
 
 
 class PropertyImagesRepository:

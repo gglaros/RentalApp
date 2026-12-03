@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
+import toast from "react-hot-toast";
+import { IMAGE_TYPES, LIMITS, splitImages } from "../utils/validation";
 
 export const ImagePicker = ({ files, onChange, max = 10 }) => {
   const inputRef = useRef(null);
@@ -13,11 +15,11 @@ export const ImagePicker = ({ files, onChange, max = 10 }) => {
   }, [previews]);
 
   const handleSelect = (e) => {
-    const selected = Array.from(e.target.files || []).filter((f) =>
-      f.type.startsWith("image/")
-    );
-    const merged = [...files, ...selected].slice(0, max);
-    onChange(merged);
+    const { accepted, rejected } = splitImages(Array.from(e.target.files || []));
+    if (rejected.length) toast.error(rejected.join("\n"));
+    const merged = [...files, ...accepted];
+    if (merged.length > max) toast.error(`You can select up to ${max} photo${max === 1 ? "" : "s"} here.`);
+    onChange(merged.slice(0, max));
     e.target.value = "";
   };
 
@@ -66,12 +68,12 @@ export const ImagePicker = ({ files, onChange, max = 10 }) => {
           {files.length ? "Add more photos" : "Choose photos"}
         </button>
         <span className="text-xs text-slate-500">
-          {files.length} selected · up to {max}
+          {files.length} selected · up to {max} · JPG, PNG, WEBP · max {LIMITS.imageMb}MB each
         </span>
         <input
           ref={inputRef}
           type="file"
-          accept="image/png,image/jpeg,image/webp"
+          accept={IMAGE_TYPES.join(",")}
           multiple
           className="hidden"
           onChange={handleSelect}

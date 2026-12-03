@@ -1,5 +1,7 @@
 from flask import Blueprint
+
 from app.api.errors import register_error_handlers
+
 
 def create_api_blueprint():
     bp = Blueprint("api", __name__)

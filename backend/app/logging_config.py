@@ -20,6 +20,8 @@ def configure_logging(app: Flask) -> None:
 
     @app.after_request
     def _log_request(response):
+        if request.method == "OPTIONS" or (request.path == "/health" and response.status_code == 200):
+            return response
         start = g.pop("_request_start", None)
         duration_ms = (time.perf_counter() - start) * 1000 if start else 0
         user = g.get("current_user")
@@ -32,7 +34,12 @@ def configure_logging(app: Flask) -> None:
             level = logging.WARNING
 
         request_logger.log(
-            level, "%s %s -> %s (%.0f ms) user=%s",
-            request.method, request.path, response.status_code, duration_ms, user_id,
+            level,
+            "%s %s -> %s (%.0f ms) user=%s",
+            request.method,
+            request.path,
+            response.status_code,
+            duration_ms,
+            user_id,
         )
         return response

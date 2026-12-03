@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { usersApi } from "../api/users";
 import { errorMessage } from "../utils/api";
+import { firstError, validateUser } from "../utils/validation";
 
 const ROLES = ["OWNER", "TENANT"];
 
@@ -27,6 +28,16 @@ export const SignIn = () => {
 
   const onSubmit = async (e) => {
     e.preventDefault();
+    const problem = firstError(
+      validateUser(
+        { email: form.email, password: form.password, firstName: form.name, lastName: form.lastName, phone: form.phone },
+        { passwordRequired: true }
+      )
+    );
+    if (problem) {
+      setError(problem);
+      return;
+    }
     setError("");
     setLoading(true);
 

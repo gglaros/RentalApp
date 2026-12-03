@@ -8,11 +8,15 @@ export const Logout = () => {
 
   useEffect(() => {
     let timer;
+    let active = true;
 
     logout().finally(() => {
-      timer = setTimeout(() => navigate("/login", { replace: true }), 800);
+      if (active) timer = setTimeout(() => navigate("/login", { replace: true }), 800);
     });
-    return () => clearTimeout(timer);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
   }, [logout, navigate]);
 
   return (

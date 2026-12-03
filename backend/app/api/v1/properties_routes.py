@@ -1,22 +1,36 @@
-from flask import Blueprint, request, jsonify
-from app.database.db.session import session_scope
-from app.api.schemas.properties import (
-    PropertyCreateSchema,
-    PropertyOutSchema,
-    PropertyUpdateSchema,
-)
-from app.services.properties_service import PropertiesService
-from app.common.exceptions import BadRequestError
-from app.api.http import use_schema, response_schema
-from app.auth.decorators import require_auth
-from app.database.models.users import Role
+from flask import Blueprint, jsonify, request
 
+from app.api.http import page_args, use_schema
+from app.api.schemas.properties import PropertyCreateSchema, PropertyOutSchema, PropertyUpdateSchema
+from app.auth.decorators import require_auth
+from app.common.exceptions import BadRequestError
+from app.database.db.session import session_scope
+from app.database.models.users import Role
+from app.services.properties_service import PropertiesService
 
 bp = Blueprint("properties", __name__)
 
 
 def _uploaded_images():
     return request.files.getlist("images") + request.files.getlist("image")
+
+
+_SORTS = {"newest", "price_asc", "price_desc", "sqft_desc"}
+_MAX_QUERY_LENGTH = 100
+
+
+def _search_text():
+    q = (request.args.get("q") or "").strip()
+    if len(q) > _MAX_QUERY_LENGTH:
+        raise BadRequestError(f"Search text must be at most {_MAX_QUERY_LENGTH} characters")
+    return q or None
+
+
+def _sort_arg():
+    sort = request.args.get("sort") or "newest"
+    if sort not in _SORTS:
+        raise BadRequestError(f"Invalid sort. Allowed: {', '.join(sorted(_SORTS))}")
+    return sort
 
 
 def _int_arg(name):
@@ -40,11 +54,10 @@ def create_property(payload, userAuth):
 
 @bp.get("/<int:prop_id>")
 @require_auth()
-@response_schema(PropertyOutSchema)
 def get_property(prop_id: int, userAuth):
     with session_scope():
         prop = PropertiesService().get(prop_id, userAuth)
-        return prop
+        return jsonify(PropertyOutSchema().dump(prop)), 200
 
 
 @bp.get("/public/<int:prop_id>")
@@ -55,31 +68,30 @@ def get_public_property(prop_id: int):
 
 @bp.get("/approved")
 def get_approved_properties():
-    with session_scope():
-        props = PropertiesService().get_approved_properties(
-            q=request.args.get("q") or None,
-            min_price=_int_arg("min_price"),
-            max_price=_int_arg("max_price"),
-            min_sqft=_int_arg("min_sqft"),
-            max_sqft=_int_arg("max_sqft"),
-            sort=request.args.get("sort", "newest"),
-        )
-        return jsonify(PropertyOutSchema(many=True).dump(props))
+    props = PropertiesService().search_approved(
+        q=_search_text(),
+        min_price=_int_arg("min_price"),
+        max_price=_int_arg("max_price"),
+        min_sqft=_int_arg("min_sqft"),
+        max_sqft=_int_arg("max_sqft"),
+        sort=_sort_arg(),
+        **page_args(),
+    )
+    return jsonify(PropertyOutSchema(many=True).dump(props))
 
 
 @bp.get("/")
 @require_auth(Role.ADMIN)
 def list_all_properties():
-    props = PropertiesService().list_all()
+    props = PropertiesService().list_all(**page_args())
     return jsonify(PropertyOutSchema(many=True).dump(props))
 
 
 @bp.get("/owner/<int:owner_id>")
 @require_auth()
 def list_owner_properties(owner_id: int, userAuth):
-    with session_scope():
-        props = PropertiesService().list_by_owner(owner_id, userAuth)
-        return jsonify(PropertyOutSchema(many=True).dump(props)), 200
+    props = PropertiesService().list_by_owner(owner_id, userAuth, **page_args())
+    return jsonify(PropertyOutSchema(many=True).dump(props)), 200
 
 
 @bp.put("/<int:prop_id>")
@@ -95,8 +107,8 @@ def update_property(payload, prop_id: int, userAuth):
 @require_auth(Role.OWNER, Role.ADMIN)
 def delete_property(prop_id: int, userAuth):
     with session_scope():
-        result = PropertiesService().delete(prop_id, userAuth)
-        return jsonify(result)
+        PropertiesService().delete(prop_id, userAuth)
+        return jsonify({"message": "Property deleted"}), 200
 
 
 @bp.post("/<int:prop_id>/images")

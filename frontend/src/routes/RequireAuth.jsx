@@ -1,6 +1,7 @@
 import { useContext } from "react";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import UserContext from "../context/UserContext";
+import { Forbidden } from "../pages/Forbidden";
 
 const Loading = () => (
   <div className="min-h-[60vh] flex items-center justify-center">
@@ -27,7 +28,7 @@ export const RequireAuth = ({ roles }) => {
   }
 
   if (roles && !roles.includes(userProfile.role)) {
-    return <Navigate to="/home" replace />;
+    return <Forbidden />;
   }
 
   return <Outlet />;

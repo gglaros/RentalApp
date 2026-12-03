@@ -1,153 +1,87 @@
 import logging
-from app.database.models.users import Role
+
+from app.common.exceptions import ConflictError, ForbiddenError, NotFoundError
+from app.database.db.session import get_session
 from app.database.models.ownerApplication import OwnerApplication
 from app.database.models.tenantApplication import TenantApplication
-from app.repositories.users_repository import UsersRepository
-from app.common.exceptions import ConflictError, BadRequestError, NotFoundError, ForbiddenError
+from app.database.models.users import Role, User
 from app.repositories.owner_application_repository import OwnerApplicationRepository
 from app.repositories.properties_repository import PropertiesRepository
-from app.repositories.owner_repository import OwnerRepository
-from app.repositories.tenant_application_repository import TenantRepository
-from app.database.db.session import get_session
+from app.repositories.tenant_application_repository import TenantApplicationRepository
 
 logger = logging.getLogger(__name__)
 
+
 class OwnerService:
     def __init__(self):
-        self.session = get_session()
-        self.users = UsersRepository(get_session())
-        self.props = PropertiesRepository(get_session())
-        self.owners = OwnerRepository(get_session())
-        self.owner_apps = OwnerApplicationRepository(get_session())
-        self.tenant_apps = TenantRepository(get_session())
+        session = get_session()
+        self.props = PropertiesRepository(session)
+        self.owner_apps = OwnerApplicationRepository(session)
+        self.tenant_apps = TenantApplicationRepository(session)
 
-
-    def list_owners(self, limit=50, offset=0):
-     return self.owners.list_owners(limit=limit, offset=offset)
-
-
-    def delete_owner(self, owner_id:int,userAuth ) -> dict:
-
-     user=self.users.get(owner_id)
-     if not user:
-        raise NotFoundError("User not found")
-
-     if user.id != userAuth.id and userAuth.role != Role.ADMIN:
-        raise ForbiddenError("You can only delete your own account")
-
-     self.users.delete(user)
-     logger.info("User %s deleted account %s", userAuth.id, user.id)
-     return {"user_deleted": True, "user_role": user.role.value, "user_id": user.id}
-
-
-    def create_owner_application(self, userAuth, prop_id, **payload) -> OwnerApplication:
-        user = self.users.get(userAuth.id)
-
-        if not user:
-            raise NotFoundError("User not found")
-        if user.role.value != "OWNER":
-            raise BadRequestError("user is not an owner")
+    def create_owner_application(self, owner: User, prop_id: int) -> OwnerApplication:
+        if owner.role != Role.OWNER:
+            raise ForbiddenError("Only owners can submit property applications")
 
         prop = self.props.get(prop_id)
         if not prop:
-         raise NotFoundError("property not found")
+            raise NotFoundError("Property not found")
+        if prop.owner_id != owner.id:
+            raise ForbiddenError("This property does not belong to you")
 
-        ownerProp = self.props.get_prop_by_owner_id(user.id, prop_id)
-        if not ownerProp:
-            raise BadRequestError("property does not belong to this owner")
+        existing = self.owner_apps.get_by_owner_and_property(owner.id, prop_id)
+        if existing:
+            raise ConflictError(
+                f"You have already applied for this property (status: {existing.status.value})"
+            )
 
-        app=self.owner_apps.get_app_by_owner_and_property(user.id, prop_id)
+        owner_app = self.owner_apps.create(OwnerApplication(property_id=prop_id, owner_id=owner.id))
+        logger.info("Owner %s applied for property %s", owner.id, prop_id)
+        return owner_app
 
-        if app:
-            raise ConflictError(f"You have already applied for this property (status: {app.status.value})")
+    def list_owner_applications(self, limit=50, offset=0) -> list[OwnerApplication]:
+        return self.owner_apps.list_all(limit=limit, offset=offset)
 
-        payload['property_id'] = prop_id
-        payload['owner_id'] = user.id
-
-        OwnerApp = OwnerApplication(**payload)
-        self.owner_apps.create(OwnerApp)
-
-        return OwnerApp
-
-
-    def list_owner_applications(self, limit=50, offset=0):
-     return self.owner_apps.list_owner_applications(limit=limit, offset=offset)
-
-
-    def update_owner_application_status(self, app_id: int, **payload) -> OwnerApplication:
-        owner_app = self.owner_apps.get_app_by_id(app_id)
+    def review_owner_application(self, app_id: int, status: str, admin: User) -> OwnerApplication:
+        owner_app = self.owner_apps.get(app_id)
         if not owner_app:
             raise NotFoundError("Owner application not found")
 
-        self.owner_apps.update_status(owner_app, payload['status'])
-        logger.info("Owner application %s -> %s", app_id, payload['status'])
+        self.owner_apps.update_status(owner_app, status)
+        self.props.update(owner_app.property, status=owner_app.status.value)
+        logger.info("Admin %s set owner application %s -> %s", admin.id, app_id, status)
         return owner_app
 
+    def delete_owner_application(self, app_id: int, user: User) -> OwnerApplication:
+        owner_app = self.owner_apps.get(app_id)
+        if not owner_app:
+            raise NotFoundError("Owner application not found")
+        if owner_app.owner_id != user.id and user.role != Role.ADMIN:
+            raise ForbiddenError("This is not your application")
 
-    def update_tenant_application_status(self, app_id: int, userAuth=None, **payload) -> TenantApplication:
-        tenant_app= self.tenant_apps.get_tenant_app_by_id(app_id)
+        self.owner_apps.delete(owner_app)
+        return owner_app
 
-        if not tenant_app:
-            raise NotFoundError("tenant application not found")
+    def list_requests(self, user: User, limit=50, offset=0) -> list[TenantApplication]:
+        if user.role == Role.ADMIN:
+            return self.tenant_apps.list_all(limit=limit, offset=offset)
+        return self.tenant_apps.list_for_owner(user.id, limit=limit, offset=offset)
 
-        if userAuth is not None:
-            user = self.users.get(userAuth.id)
-            if not user:
-                raise NotFoundError("User not found")
-            if tenant_app.property.owner_id != user.id and user.role != Role.ADMIN:
-                raise ForbiddenError("This request is not for one of your properties")
-
-        self.tenant_apps.update_status(tenant_app, payload['status'])
-        logger.info("Tenant application %s -> %s", app_id, payload['status'])
+    def review_request(self, app_id: int, status: str, user: User) -> TenantApplication:
+        tenant_app = self._owned_request(app_id, user)
+        self.tenant_apps.update_status(tenant_app, status)
+        logger.info("User %s set tenant application %s -> %s", user.id, app_id, status)
         return tenant_app
 
+    def delete_request(self, app_id: int, user: User) -> TenantApplication:
+        tenant_app = self._owned_request(app_id, user)
+        self.tenant_apps.delete(tenant_app)
+        return tenant_app
 
-    def update_property_status(self,app:OwnerApplication):
-         self.props.update_status(app.property_id,app.status)
-         return app.status
-
-
-    def delete_owner_application(self, app_id:int,userAuth ) -> dict:
-
-     user=self.users.get(userAuth.id)
-     if not user:
-        raise NotFoundError("User not found")
-
-     owner_app = self.owner_apps.get_app_by_id(app_id)
-     if not owner_app:
-         raise NotFoundError("Owner application not found")
-
-     if owner_app.owner_id != user.id and user.role != Role.ADMIN:
-        raise ForbiddenError("This is not your application")
-
-     self.owner_apps.delete(owner_app)
-     return {"owner_application_deleted": True, "owner_id": owner_app.owner_id, "application_id": owner_app.id}
-
-
-    def get_all_requests(self, userAuth) -> dict:
-     user = self.users.get(userAuth.id)
-     if not user:
-        raise NotFoundError(f"User with id={userAuth.id} not found")
-
-     if user.role.value != "OWNER" and user.role.value !="ADMIN":
-        raise BadRequestError("Access denied to see owner application")
-
-     apps = self.tenant_apps.get_all_apps(owner_id=user.id)
-
-
-     return apps
-
-
-    def delete_request(self, request_id:int,userAuth ) -> dict:
-
-     user=self.users.get(userAuth.id)
-     if not user:
-        raise NotFoundError("User not found")
-     tenant_app = self.tenant_apps.get_tenant_app_by_id(request_id)
-     if not tenant_app:
-         raise NotFoundError("Request not found")
-     if tenant_app.property.owner_id != user.id and user.role != Role.ADMIN:
-        raise ForbiddenError("This request is not for one of your properties")
-
-     self.tenant_apps.delete(tenant_app)
-     return {"request_deleted": True, "application_id": request_id}
+    def _owned_request(self, app_id: int, user: User) -> TenantApplication:
+        tenant_app = self.tenant_apps.get(app_id)
+        if not tenant_app:
+            raise NotFoundError("Request not found")
+        if tenant_app.property.owner_id != user.id and user.role != Role.ADMIN:
+            raise ForbiddenError("This request is not for one of your properties")
+        return tenant_app

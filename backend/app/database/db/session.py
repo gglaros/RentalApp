@@ -1,7 +1,7 @@
 import logging
 from contextlib import contextmanager
 
-from sqlalchemy.orm import sessionmaker, scoped_session
+from sqlalchemy.orm import scoped_session, sessionmaker
 
 from app.database.db.engine import engine
 

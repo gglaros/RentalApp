@@ -2,6 +2,9 @@ import { useState, useContext, useEffect } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import UserContext from "../context/UserContext";
 import { usersApi } from "../api/users";
+import { errorMessage } from "../utils/api";
+import { notifySuccess } from "../utils/notify";
+import { firstError, validateUser } from "../utils/validation";
 
 export const Edit = () => {
   const { userProfile, fetchProfile } = useContext(UserContext);
@@ -12,15 +15,22 @@ export const Edit = () => {
   const [role, setRole] = useState("OWNER");
   const [password, setPassword] = useState("");
   const [phone, setPhone] = useState("");
-  const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
   const navigate = useNavigate();
 
+  const [saved, setSaved] = useState(false);
+
   useEffect(() => {
     fetchProfile();
-  }, []);
+  }, [fetchProfile]);
+
+  useEffect(() => {
+    if (!saved) return;
+    const timer = setTimeout(() => navigate("/profile"), 800);
+    return () => clearTimeout(timer);
+  }, [saved, navigate]);
 
   useEffect(() => {
     if (userProfile) {
@@ -34,9 +44,15 @@ export const Edit = () => {
 
   const onSubmit = async (e) => {
     e.preventDefault();
+    const problem = firstError(
+      validateUser({ email, password, firstName: name, lastName, phone }, { passwordRequired: false })
+    );
+    if (problem) {
+      setError(problem);
+      return;
+    }
     setLoading(true);
     setError("");
-    setMessage("");
 
     try {
       await usersApi.update(userProfile.id, {
@@ -47,12 +63,11 @@ export const Edit = () => {
         email,
       });
 
-      setMessage("Profile updated successfully");
+      notifySuccess("Profile updated successfully");
       fetchProfile();
-      setTimeout(() => navigate("/profile"), 800);
+      setSaved(true);
     } catch (err) {
-      setError("Failed to update profile");
-      console.error(err);
+      setError(errorMessage(err, "Failed to update profile"));
     } finally {
       setLoading(false);
     }
@@ -69,11 +84,6 @@ export const Edit = () => {
             </p>
           </div>
 
-          {message && (
-            <div className="mb-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-400">
-              {message}
-            </div>
-          )}
 
           {error && (
             <div className="mb-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-400">

@@ -1,74 +1,66 @@
 from sqlalchemy import select
-from app.database.models.users import User
+
 from app.database.models.property import Property
-from app.database.models.tenantApplication import TenantApplication
-from app.database.models.tenantApplication import ApplicationStatus as TenantApplicationStatus
-from sqlalchemy.exc import IntegrityError
-from app.api.errors import translate_integrity_error
+from app.database.models.tenantApplication import ApplicationStatus, TenantApplication
+from app.repositories.loading import TENANT_APPLICATION
 
 
-class TenantRepository:
+class TenantApplicationRepository:
     def __init__(self, session):
         self.session = session
 
-
-    def create(self, TenantApplication):
-        try:
-            self.session.add(TenantApplication)
-            self.session.flush()
-        except IntegrityError as e:
-           raise translate_integrity_error(e)
-        return TenantApplication
-
-
-    def list_tenants(self, limit=50, offset=0) -> list[User]:
-        stmt = select(User).where(User.role == 'TENANT').limit(limit).offset(offset)
-        return list(self.session.execute(stmt).scalars())
-
-
-    def all_tenant_apps(self,limit=50,offset=0) ->list[TenantApplication]:
-        stmt = select(TenantApplication).limit(limit).offset(offset)
-        return list(self.session.execute(stmt).scalars())
-
-
-    def update_status(self, tenant_app: TenantApplication, status) -> TenantApplication | None:
-        tenant_app.status = TenantApplicationStatus(status)
+    def create(self, tenant_app: TenantApplication) -> TenantApplication:
+        self.session.add(tenant_app)
         self.session.flush()
         return tenant_app
 
+    def get(self, app_id: int) -> TenantApplication | None:
+        return self.session.get(TenantApplication, app_id)
 
-    def get_tenant_app_by_id(self, id: int) -> TenantApplication | None:
+    def get_by_tenant_and_property(self, tenant_id: int, prop_id: int) -> TenantApplication | None:
         stmt = select(TenantApplication).where(
-            TenantApplication.id == id
+            TenantApplication.tenant_id == tenant_id,
+            TenantApplication.property_id == prop_id,
         )
-        result = self.session.execute(stmt)
-        return result.scalars().first()
+        return self.session.scalar(stmt)
 
+    def list_all(self, limit=50, offset=0) -> list[TenantApplication]:
+        stmt = (
+            select(TenantApplication)
+            .options(*TENANT_APPLICATION)
+            .order_by(TenantApplication.id.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+        return list(self.session.scalars(stmt))
 
-    def get_tenant_application_by_user_and_property(self, user_id: int, prop_id: int):
-        stmt = select(TenantApplication).where(
-        TenantApplication.tenant_id == user_id,
-        TenantApplication.property_id == prop_id
-    )
-        return self.session.execute(stmt).scalar_one_or_none()
+    def list_for_owner(self, owner_id: int, limit=50, offset=0) -> list[TenantApplication]:
+        stmt = (
+            select(TenantApplication)
+            .join(Property)
+            .where(Property.owner_id == owner_id)
+            .options(*TENANT_APPLICATION)
+            .order_by(TenantApplication.id.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+        return list(self.session.scalars(stmt))
 
+    def list_by_tenant(self, tenant_id: int, limit=50, offset=0) -> list[TenantApplication]:
+        stmt = (
+            select(TenantApplication)
+            .where(TenantApplication.tenant_id == tenant_id)
+            .options(*TENANT_APPLICATION)
+            .order_by(TenantApplication.id.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+        return list(self.session.scalars(stmt))
 
-    def get_all_apps(self, owner_id: int, limit=50, offset=0) -> list[TenantApplication]:
-     stmt = (
-        select(TenantApplication)
-        .join(Property)
-        .where(Property.owner_id == owner_id)
-        .limit(limit)
-        .offset(offset)
-    )
-
-     return list(self.session.execute(stmt).scalars())
-
-
-    def list_by_tenant(self, tenant_id: int) -> list[TenantApplication]:
-        stmt = select(TenantApplication).where(TenantApplication.tenant_id == tenant_id).order_by(TenantApplication.id.desc())
-        return list(self.session.execute(stmt).scalars())
-
+    def update_status(self, tenant_app: TenantApplication, status) -> TenantApplication:
+        tenant_app.status = ApplicationStatus(status)
+        self.session.flush()
+        return tenant_app
 
     def delete(self, tenant_app: TenantApplication) -> None:
         self.session.delete(tenant_app)

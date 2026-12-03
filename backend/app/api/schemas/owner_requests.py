@@ -1,4 +1,5 @@
 from marshmallow import Schema, fields
+
 from app.api.schemas.properties import PropertySchema
 from app.api.schemas.tenant_schema import TenantMiniSchema
 

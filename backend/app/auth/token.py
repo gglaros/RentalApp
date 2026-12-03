@@ -2,8 +2,8 @@ from datetime import datetime, timezone
 
 import jwt
 
-from app.config import settings
 from app.common.exceptions import UnauthorizedError
+from app.config import settings
 
 
 def create_token(user_id: int, role: str) -> str:

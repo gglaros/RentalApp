@@ -1,33 +1,19 @@
-import { useState, useEffect, useContext } from "react";
+import { useEffect, useContext } from "react";
 import AdminContext from "../../context/AdminContext";
+import { roleClass } from "../../utils/badges";
 
 export const AllUsers = () => {
   const { getAllUsers, users, deleteUser } = useContext(AdminContext);
 
-  const token = sessionStorage.getItem("token");
-  const [refresh, setRefresh] = useState(false);
-
   useEffect(() => {
-    getAllUsers(token);
-  }, [refresh]);
+    getAllUsers();
+  }, [getAllUsers]);
 
   const handleDeleteUser = async (id) => {
-    await deleteUser(id, token);
-    setRefresh((prev) => !prev);
+    await deleteUser(id);
+    getAllUsers();
   };
 
-  const getRoleStyle = (role) => {
-    switch (role?.toUpperCase()) {
-      case "ADMIN":
-        return "bg-purple-500/15 text-purple-400 border border-purple-500/30";
-      case "OWNER":
-        return "bg-blue-500/15 text-blue-400 border border-blue-500/30";
-      case "TENANT":
-        return "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30";
-      default:
-        return "bg-slate-500/15 text-slate-300 border border-slate-500/30";
-    }
-  };
 
   return (
     <div className="min-h-screen bg-slate-950 text-white px-4 py-10">
@@ -75,7 +61,7 @@ export const AllUsers = () => {
 
                       <td className="px-6 py-4">
                         <span
-                          className={`inline-flex rounded-full px-3 py-1 text-xs md:text-sm font-semibold ${getRoleStyle(
+                          className={`inline-flex rounded-full px-3 py-1 text-xs md:text-sm font-semibold ${roleClass(
                             user.role
                           )}`}
                         >

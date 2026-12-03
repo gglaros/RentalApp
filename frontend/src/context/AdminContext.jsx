@@ -1,5 +1,6 @@
-import { createContext, useState, useCallback } from "react";
+import { createContext, useCallback, useMemo, useState } from "react";
 import { adminApi } from "../api/admin";
+import { notifyError, notifySuccess } from "../utils/notify";
 
 const AdminContext = createContext();
 
@@ -11,7 +12,7 @@ function AdminProvider({ children }) {
     try {
       setApps(await adminApi.listOwnerApps());
     } catch (error) {
-      console.error("Failed to fetch owner applications", error);
+      notifyError(error, "Failed to load owner applications.");
     }
   }, []);
 
@@ -19,40 +20,35 @@ function AdminProvider({ children }) {
     try {
       setUsers(await adminApi.listUsers());
     } catch (error) {
-      console.error("Failed to fetch users", error);
+      notifyError(error, "Failed to load users.");
     }
   }, []);
 
-  const approveApp = useCallback(async (action, appId) => {
+  const changeAppStatus = useCallback(async (appId, status) => {
     try {
-      await adminApi.changeOwnerAppStatus(appId, action.status);
+      await adminApi.changeOwnerAppStatus(appId, status);
+      notifySuccess(status === "APPROVED" ? "Property approved and published." : `Application ${status.toLowerCase()}.`);
     } catch (error) {
-      console.error("Failed to change application status", error);
+      notifyError(error, "Failed to change application status.");
     }
   }, []);
 
   const deleteUser = useCallback(async (userId) => {
     try {
       await adminApi.deleteUser(userId);
+      notifySuccess("User deleted.");
     } catch (error) {
-      console.error("Failed to delete user", error);
+      notifyError(error, "Failed to delete user.");
     }
   }, []);
 
-  const valueToShare = {
-    getAllApps,
-    getAllUsers,
-    approveApp,
-    deleteUser,
-    apps,
-    users,
-  };
-
-  return (
-    <AdminContext.Provider value={valueToShare}>
-      {children}
-    </AdminContext.Provider>
+  const valueToShare = useMemo(
+    () => ({ getAllApps, getAllUsers, changeAppStatus, deleteUser, apps, users }),
+    [getAllApps, getAllUsers, changeAppStatus, deleteUser, apps, users]
   );
+
+  return <AdminContext.Provider value={valueToShare}>{children}</AdminContext.Provider>;
 }
+
 export { AdminProvider };
 export default AdminContext;

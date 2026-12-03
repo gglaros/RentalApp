@@ -22,16 +22,22 @@ export const getImages = (property, { includePending = false } = {}) => {
 export const pendingCount = (property) =>
   (property?.images || []).filter((img) => !isApproved(img)).length;
 
-export const authHeaders = (token) => ({ Authorization: `Bearer ${token}` });
+const STATUS_MESSAGES = {
+  403: "You don't have permission to do that.",
+  413: "The upload is too large.",
+  429: "Too many attempts, please wait a minute and try again.",
+};
 
 export const errorMessage = (err, fallback = "Something went wrong") => {
+  if (err?.request && !err.response) return "Cannot reach the server. Check your connection and try again.";
+  const status = err?.response?.status;
   const data = err?.response?.data;
-  if (!data) return fallback;
-  if (typeof data.error === "string") return data.error;
-  if (data.errors) {
+  if (data && typeof data.error === "string") return data.error;
+  if (data?.errors) {
     return Object.entries(data.errors)
       .map(([field, msgs]) => `${field}: ${[].concat(msgs).join(", ")}`)
       .join(" · ");
   }
-  return fallback;
+  if (status >= 500) return "Server error, please try again later.";
+  return STATUS_MESSAGES[status] ?? fallback;
 };

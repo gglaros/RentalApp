@@ -4,24 +4,8 @@ import UserContext from "../../context/UserContext";
 import PropertyContext from "../../context/PropertyContext";
 import OwnerAppContext from "../../context/OwnerAppContext";
 import { getImages, imageUrl, pendingCount } from "../../utils/api";
+import { StatusBadge } from "../StatusBadge";
 
-const StatusBadge = ({ status }) => {
-  const styles = {
-    available: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
-    rented: "bg-amber-500/15 text-amber-400 border-amber-500/30",
-    unavailable: "bg-red-500/15 text-red-400 border-red-500/30",
-  };
-  return (
-    <span
-      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${
-        styles[status?.toLowerCase()] ??
-        "bg-slate-500/15 text-slate-400 border-slate-500/30"
-      }`}
-    >
-      {status ?? "—"}
-    </span>
-  );
-};
 
 const Avatar = ({ name }) => {
   const initials = name ? name.slice(0, 2).toUpperCase() : "?";
@@ -35,19 +19,12 @@ const Avatar = ({ name }) => {
 export const OwnerProfile = () => {
   const { userProfile } = useContext(UserContext);
   const { deleteProperty } = useContext(PropertyContext);
-  const { makeApp, message } = useContext(OwnerAppContext);
-  const count = 1;
+  const { makeApp } = useContext(OwnerAppContext);
   const navigate = useNavigate();
-  const token = sessionStorage.getItem("token");
 
   return (
     <div className="min-h-screen bg-slate-950 text-white">
       <div className="max-w-6xl mx-auto px-4 py-10 space-y-8">
-        {message && (
-          <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-red-400 text-sm">
-            {message}
-          </div>
-        )}
 
         <div className="rounded-2xl border border-white/8 bg-slate-900/60 backdrop-blur p-6">
           <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5">
@@ -170,7 +147,7 @@ export const OwnerProfile = () => {
 
                     <div className="flex gap-2 pt-1">
                       <button
-                        onClick={() => makeApp(property.id, token)}
+                        onClick={() => makeApp(property.id)}
                         disabled={property.status === "APPROVED"}
                         className={`flex-1 py-1.5 rounded-lg border text-xs font-medium transition-colors
     ${
@@ -192,7 +169,7 @@ export const OwnerProfile = () => {
                       <button
                         onClick={() => {
                           if (window.confirm(`Delete ${property.address}? This also deletes its photos.`))
-                            deleteProperty(property.id, token);
+                            deleteProperty(property.id);
                         }}
                         className="flex-1 py-1.5 rounded-lg border border-red-500/30 bg-red-500/10 hover:bg-red-500/20 text-red-400 text-xs font-medium transition-colors"
                       >

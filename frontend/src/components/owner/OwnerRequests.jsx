@@ -1,12 +1,12 @@
 import { useEffect, useContext, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import UserContext from "../../context/UserContext";
-import OwnerAppCotext from "../../context/OwnerAppContext";
+import OwnerAppContext from "../../context/OwnerAppContext";
+import { statusClass } from "../../utils/badges";
 
 export const OwnerRequests = () => {
   const { userProfile, fetchProfile } = useContext(UserContext);
-  const { message, deleteRequest, changeRequestStatus } = useContext(OwnerAppCotext);
-  const token = sessionStorage.getItem("token");
+  const { deleteRequest, changeRequestStatus } = useContext(OwnerAppContext);
   const navigate = useNavigate();
   const [busyId, setBusyId] = useState(null);
   const [filter, setFilter] = useState("ALL");
@@ -17,7 +17,7 @@ export const OwnerRequests = () => {
       !window.confirm(`Approve ${request.tenant.email} for ${request.property.address}?`)
     ) return;
     setBusyId(request.id);
-    await changeRequestStatus(request.id, status, token);
+    await changeRequestStatus(request.id, status);
     setBusyId(null);
   };
 
@@ -27,20 +27,8 @@ export const OwnerRequests = () => {
 
   useEffect(() => {
     fetchProfile();
-  }, []);
+  }, [fetchProfile]);
 
-  const getStatusStyle = (status) => {
-    switch (status?.toUpperCase()) {
-      case "APPROVED":
-        return "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30";
-      case "PENDING":
-        return "bg-yellow-500/15 text-yellow-400 border border-yellow-500/30";
-      case "REJECTED":
-        return "bg-red-500/15 text-red-400 border border-red-500/30";
-      default:
-        return "bg-slate-500/15 text-slate-300 border border-slate-500/30";
-    }
-  };
 
   return (
     <div className="min-h-screen bg-slate-950 text-white px-4 py-10">
@@ -52,11 +40,6 @@ export const OwnerRequests = () => {
           </p>
         </div>
 
-        {message && (
-          <div className="mb-6 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-emerald-400 shadow-lg">
-            {message}
-          </div>
-        )}
 
         <div className="mb-4 flex flex-wrap justify-center gap-2">
           {["ALL", "PENDING", "APPROVED", "REJECTED"].map((f) => (
@@ -117,7 +100,7 @@ export const OwnerRequests = () => {
 
                       <td className="px-6 py-4">
                         <span
-                          className={`inline-flex rounded-full px-3 py-1 text-xs md:text-sm font-semibold ${getStatusStyle(
+                          className={`inline-flex rounded-full px-3 py-1 text-xs md:text-sm font-semibold ${statusClass(
                             request.status
                           )}`}
                         >
@@ -148,7 +131,7 @@ export const OwnerRequests = () => {
                           <button
                             type="button"
                             onClick={() => {
-                              if (window.confirm("Delete this request?")) deleteRequest(request.id, token);
+                              if (window.confirm("Delete this request?")) deleteRequest(request.id);
                             }}
                             className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm font-medium text-red-400 transition-all hover:bg-red-500/20"
                           >

@@ -1,38 +1,25 @@
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { adminApi } from "../../api/admin";
 import { errorMessage, imageUrl } from "../../utils/api";
+import { useAsync } from "../../hooks/useAsync";
+import { notifyError, notifySuccess } from "../../utils/notify";
 
 export const PendingImages = () => {
-  const [images, setImages] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const { data, loading, error, setData } = useAsync(adminApi.listPendingImages);
+  const images = data ?? [];
   const [busyId, setBusyId] = useState(null);
-  const [error, setError] = useState("");
   const [preview, setPreview] = useState(null);
-
-  const load = useCallback(async () => {
-    try {
-      setImages(await adminApi.listPendingImages());
-      setError("");
-    } catch (err) {
-      setError(errorMessage(err, "Failed to load photos"));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    load();
-  }, [load]);
 
   const review = async (img, status) => {
     if (status === "REJECTED" && !window.confirm("Reject and permanently delete this photo?")) return;
     setBusyId(img.id);
     try {
       await adminApi.reviewImage(img.id, status);
-      setImages((prev) => prev.filter((i) => i.id !== img.id));
+      setData((prev) => (prev ?? []).filter((i) => i.id !== img.id));
+      notifySuccess(status === "APPROVED" ? "Photo approved." : "Photo rejected and deleted.");
     } catch (err) {
-      setError(errorMessage(err, "Failed to review photo"));
+      notifyError(err, "Failed to review photo");
     } finally {
       setBusyId(null);
     }
@@ -49,7 +36,9 @@ export const PendingImages = () => {
         </div>
 
         {error && (
-          <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-400">{error}</div>
+          <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-400">
+            {errorMessage(error, "Failed to load photos")}
+          </div>
         )}
 
         {loading ? (

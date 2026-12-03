@@ -1,6 +1,7 @@
-import { createContext, useState, useCallback, useContext } from "react";
+import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import UserContext from "../context/UserContext";
 import { propertiesApi } from "../api/properties";
+import { notifyError, notifySuccess } from "../utils/notify";
 
 const PropertyContext = createContext();
 
@@ -13,7 +14,7 @@ function PropertyProvider({ children }) {
     try {
       setProperties(await propertiesApi.listAll());
     } catch (error) {
-      console.error("Failed to fetch properties", error);
+      notifyError(error, "Failed to load properties.");
     }
   }, []);
 
@@ -31,8 +32,9 @@ function PropertyProvider({ children }) {
   const deleteProperty = useCallback(async (id) => {
     try {
       await propertiesApi.remove(id);
+      notifySuccess("Property deleted.");
     } catch (error) {
-      console.error("Failed to delete property", error);
+      notifyError(error, "Failed to delete property.");
     }
     fetchProfile();
   }, [fetchProfile]);
@@ -55,19 +57,22 @@ function PropertyProvider({ children }) {
   const deleteImage = useCallback((id, imageId) => propertiesApi.deleteImage(id, imageId), []);
   const setCoverImage = useCallback((id, imageId) => propertiesApi.setCover(id, imageId), []);
 
-  const valueToShare = {
-    deleteProperty,
-    addProperty,
-    fetchProperties,
-    fetchApprovedProperties,
-    getProperty,
-    updateProperty,
-    uploadImages,
-    deleteImage,
-    setCoverImage,
-    approvedProperties,
-    properties,
-  };
+  const valueToShare = useMemo(
+    () => ({
+      deleteProperty,
+      addProperty,
+      fetchProperties,
+      fetchApprovedProperties,
+      getProperty,
+      updateProperty,
+      uploadImages,
+      deleteImage,
+      setCoverImage,
+      approvedProperties,
+      properties,
+    }),
+    [deleteProperty, addProperty, fetchProperties, fetchApprovedProperties, getProperty, updateProperty, uploadImages, deleteImage, setCoverImage, approvedProperties, properties]
+  );
 
   return (
     <PropertyContext.Provider value={valueToShare}>

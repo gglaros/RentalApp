@@ -21,11 +21,23 @@ def no_raise(app):
 def test_failure_after_upload_rolls_back_db_and_files(client, users, monkeypatch, no_raise):
     def boom(self, prop):
         raise RuntimeError("boom")
+
     monkeypatch.setattr(PropertiesService, "_sync_cover", boom)
 
-    r = client.post("/api/v1/properties/", headers=users["h"]["owner"], content_type="multipart/form-data",
-                    data={"address": "Tx Street 1", "price": "5", "description": "d", "unit_number": "A",
-                          "square_feet": "5", "year_built": "2000", "images": [image(), image("b.png")]})
+    r = client.post(
+        "/api/v1/properties/",
+        headers=users["h"]["owner"],
+        content_type="multipart/form-data",
+        data={
+            "address": "Tx Street 1",
+            "price": "5",
+            "description": "d",
+            "unit_number": "A",
+            "square_feet": "5",
+            "year_built": "2000",
+            "images": [image(), image("b.png")],
+        },
+    )
     assert r.status_code == 500, r.get_json()
     assert count_properties() == 0
     assert uploads() == []
@@ -36,6 +48,7 @@ def test_failed_commit_keeps_files(client, users, create_property, monkeypatch, 
 
     def fail(self):
         raise RuntimeError("db down")
+
     monkeypatch.setattr(Session, "commit", fail)
     r = client.delete(f"/api/v1/properties/{prop['id']}", headers=users["h"]["owner"])
     monkeypatch.undo()

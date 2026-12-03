@@ -1,4 +1,4 @@
-import { createContext, useState, useCallback, useEffect, useMemo } from "react";
+import { createContext, useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { jwtDecode } from "jwt-decode";
 import { tokenStorage, setUnauthorizedHandler } from "../api/client";
 import { usersApi } from "../api/users";
@@ -41,28 +41,47 @@ function UserProvider({ children }) {
     try {
       setUserProfile(await usersApi.getMe());
     } catch (error) {
-      console.error("Failed to fetch user profile", error);
+      if (error?.response?.status !== 401) console.error("Failed to fetch user profile", error);
     } finally {
       setLoading(false);
     }
   }, []);
 
-  const login = useCallback(async (email, password) => {
-    const data = await usersApi.login(email, password);
+  const startSession = useCallback((data) => {
     tokenStorage.set(data.token);
     setLoading(true);
     setToken(data.token);
     return data.user;
   }, []);
 
-  const logout = useCallback(async () => {
-    if (tokenStorage.get()) {
-      try {
-        await usersApi.logout();
-      } catch {
-      }
+  const login = useCallback(
+    async (email, password) => startSession(await usersApi.login(email, password)),
+    [startSession]
+  );
+
+  const demoLogin = useCallback(
+    async (role) => startSession(await usersApi.demoLogin(role)),
+    [startSession]
+  );
+
+  const pendingLogout = useRef(null);
+
+  const logout = useCallback(() => {
+    if (!pendingLogout.current) {
+      pendingLogout.current = (async () => {
+        if (tokenStorage.get()) {
+          try {
+            await usersApi.logout();
+          } catch (error) {
+            console.warn("Logout request failed; clearing the local session anyway", error);
+          }
+        }
+        clearSession();
+      })().finally(() => {
+        pendingLogout.current = null;
+      });
     }
-    clearSession();
+    return pendingLogout.current;
   }, [clearSession]);
 
   useEffect(() => {
@@ -94,10 +113,11 @@ function UserProvider({ children }) {
       isAuthenticated: !!token,
       loading,
       login,
+      demoLogin,
       logout,
       fetchProfile,
     }),
-    [userProfile, token, loading, login, logout, fetchProfile]
+    [userProfile, token, loading, login, demoLogin, logout, fetchProfile]
   );
 
   return (

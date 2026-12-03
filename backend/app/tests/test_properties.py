@@ -16,16 +16,23 @@ def test_create_with_multiple_images(users, create_property):
 
 def test_invalid_image_type(client, users, create_property):
     prop = create_property(users["h"]["owner"])
-    r = client.post(f"/api/v1/properties/{prop['id']}/images", data={"images": [image("x.gif")]},
-                    headers=users["h"]["owner"], content_type="multipart/form-data")
+    r = client.post(
+        f"/api/v1/properties/{prop['id']}/images",
+        data={"images": [image("x.gif")]},
+        headers=users["h"]["owner"],
+        content_type="multipart/form-data",
+    )
     assert r.status_code == 400
 
 
 def test_max_ten_images(client, users, create_property):
     prop = create_property(users["h"]["owner"], images=8)
-    r = client.post(f"/api/v1/properties/{prop['id']}/images",
-                    data={"images": [image(f"{i}.jpg") for i in range(3)]},
-                    headers=users["h"]["owner"], content_type="multipart/form-data")
+    r = client.post(
+        f"/api/v1/properties/{prop['id']}/images",
+        data={"images": [image(f"{i}.jpg") for i in range(3)]},
+        headers=users["h"]["owner"],
+        content_type="multipart/form-data",
+    )
     assert r.status_code == 400
 
 
@@ -47,15 +54,22 @@ def test_set_cover_and_delete_image(client, users, create_property, approve_imag
 
 def test_other_owner_cannot_touch_images(client, users, create_property):
     prop = create_property(users["h"]["owner"], images=1)
-    r = client.post(f"/api/v1/properties/{prop['id']}/images", data={"images": [image()]},
-                    headers=users["h"]["owner2"], content_type="multipart/form-data")
+    r = client.post(
+        f"/api/v1/properties/{prop['id']}/images",
+        data={"images": [image()]},
+        headers=users["h"]["owner2"],
+        content_type="multipart/form-data",
+    )
     assert r.status_code in (400, 403)
 
 
 def test_update_property(client, users, create_property):
     prop = create_property(users["h"]["owner"])
-    r = client.put(f"/api/v1/properties/{prop['id']}", json={"price": 900, "status": "APPROVED"},
-                   headers=users["h"]["owner"])
+    r = client.put(
+        f"/api/v1/properties/{prop['id']}",
+        json={"price": 900, "status": "APPROVED"},
+        headers=users["h"]["owner"],
+    )
     assert r.status_code == 200
     assert r.get_json()["price"] == 900
     assert r.get_json()["status"] == "PENDING"
@@ -95,6 +109,9 @@ def test_search(client, users, create_property, approve):
 
 def test_delete_property_removes_files(client, users, create_property):
     prop = create_property(users["h"]["owner"], images=2)
-    assert client.delete(f"/api/v1/properties/{prop['id']}", headers=users["h"]["owner2"]).status_code in (400, 403)
+    assert client.delete(f"/api/v1/properties/{prop['id']}", headers=users["h"]["owner2"]).status_code in (
+        400,
+        403,
+    )
     assert client.delete(f"/api/v1/properties/{prop['id']}", headers=users["h"]["owner"]).status_code == 200
     assert uploads() == []

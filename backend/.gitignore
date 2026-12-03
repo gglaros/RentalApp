@@ -34,14 +34,14 @@ build/
 dist/
 
 backend/rental.db
+uploads/
 
-alembic.ini
 
 tools/
 shapes
 base.drawio
 alembic/
 
-app/migrations
+app/migrations/
 
 

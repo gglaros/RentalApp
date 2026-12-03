@@ -1,17 +1,18 @@
 from __future__ import annotations
+
+from datetime import datetime, timezone
 from typing import TYPE_CHECKING
-from datetime import datetime
-from sqlalchemy import String, Integer, ForeignKey, DateTime, Index
+
+from sqlalchemy import DateTime, ForeignKey, Index, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from app.database.db.base import Base
+from app.database.models.enums import ImageStatus
 
 if TYPE_CHECKING:
     from app.database.models.property import Property
 
-
-class ImageStatus:
-    PENDING = "PENDING"
-    APPROVED = "APPROVED"
+__all__ = ["ImageStatus", "PropertyImage"]
 
 
 class PropertyImage(Base):
@@ -25,7 +26,7 @@ class PropertyImage(Base):
     position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default=ImageStatus.PENDING)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=datetime.utcnow, nullable=False
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
     )
 
     property: Mapped["Property"] = relationship("Property", back_populates="images")

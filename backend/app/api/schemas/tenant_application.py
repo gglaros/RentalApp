@@ -1,4 +1,5 @@
 from marshmallow import Schema, fields, validate
+
 from app.api.schemas.properties import PropertyMiniSchema
 
 

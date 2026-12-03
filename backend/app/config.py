@@ -1,5 +1,5 @@
-import os
 import logging
+import os
 from datetime import timedelta
 from pathlib import Path
 
@@ -33,8 +33,7 @@ def _database_url():
     missing = [v for v in ("POSTGRES_USER", "POSTGRES_PASSWORD", "POSTGRES_DB") if not os.getenv(v)]
     if missing:
         raise RuntimeError(
-            f"Missing database settings: {', '.join(missing)}. "
-            "Set them in .env (or set DATABASE_URL)."
+            f"Missing database settings: {', '.join(missing)}. " "Set them in .env (or set DATABASE_URL)."
         )
 
     return URL.create(
@@ -50,7 +49,7 @@ def _database_url():
 class Settings:
     def __init__(self):
         self.ENV = os.getenv("APP_ENV", "development")
-        self.DEBUG = _bool("FLASK_DEBUG", self.ENV == "development")
+        self.DEBUG = _bool("FLASK_DEBUG", False)
         self.HOST = os.getenv("HOST", "0.0.0.0")
         self.PORT = int(os.getenv("PORT", "5000"))
 
@@ -61,14 +60,24 @@ class Settings:
         self.JWT_ALGORITHM = "HS256"
         self.JWT_EXPIRES = timedelta(minutes=int(os.getenv("JWT_EXPIRES_MINUTES", "60")))
 
-        self.CORS_ORIGINS = _list(
-            "CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
-        )
+        self.CORS_ORIGINS = _list("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
 
-        self.UPLOAD_FOLDER = os.getenv(
-            "UPLOAD_FOLDER", str(BACKEND_DIR / "uploads" / "properties")
-        )
+        self.UPLOAD_FOLDER = os.getenv("UPLOAD_FOLDER", str(BACKEND_DIR / "uploads" / "properties"))
         self.MAX_CONTENT_LENGTH = int(os.getenv("MAX_UPLOAD_MB", "50")) * 1024 * 1024
+        self.MAX_IMAGE_MB = int(os.getenv("MAX_IMAGE_MB", "5"))
+        self.MAX_IMAGE_SIDE = int(os.getenv("MAX_IMAGE_SIDE", "1920"))
+
+        self.DEMO_MODE = _bool("DEMO_MODE", False)
+        self.DEMO_PASSWORD = os.getenv("DEMO_PASSWORD") or None
+
+        self.PROXY_COUNT = int(os.getenv("PROXY_COUNT", "0"))
+        self.AUTO_CREATE_TABLES = _bool("AUTO_CREATE_TABLES", False)
+        self.TOKEN_PRUNE_ON_LOGOUT = _bool("TOKEN_PRUNE_ON_LOGOUT", True)
+
+        self.RATELIMIT_STORAGE_URI = os.getenv("RATELIMIT_STORAGE_URI", "memory://")
+        self.LOGIN_RATE_LIMIT = os.getenv("LOGIN_RATE_LIMIT", "5 per minute")
+        self.DEMO_LOGIN_RATE_LIMIT = os.getenv("DEMO_LOGIN_RATE_LIMIT", "30 per minute")
+        self.SIGNUP_RATE_LIMIT = os.getenv("SIGNUP_RATE_LIMIT", "10 per hour")
 
     def _dev_secret(self) -> str:
         if self.ENV == "production":
